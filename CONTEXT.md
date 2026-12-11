@@ -720,6 +720,64 @@ morrer. Mas contar como derrota **subestima**, e é 1,8% num checkpoint onde o
 
 ---
 
+### 3.5d O eixo das abilities: construído, e os dois números que ele dá
+
+A chave da grelha passou de `(checkpoint,)` a **`(checkpoint, ability)`** —
+era para isso que era uma tupla. Cinco fatias: `none`, `guts`, `truant`,
+`intimidate`, `rock-head`. As outras 69 habilidades dariam uma fatia
+idêntica à `none`, logo não entram.
+
+**O swing mede-se nos disputados** (`0,02 < win < 0,98`), não no mediano. O
+atalho antigo dava zero para três das quatro, porque contra o mediano a
+vitória já está saturada (§4d).
+
+**E compõe-se pesado pela fracção de disputados**, que é o ponto fácil de
+errar. A célula é a média de `P(ganhar)` sobre os 10 422; a habilidade só
+mexe nos disputados, que são ~1%. Logo:
+
+```
+Δ(célula) = swing_médio_nos_disputados × (disputados / vistos)
+```
+
+Somar o swing cru seria dizer que ele se aplica aos 10 422. É a diferença
+entre +0,04 e +0,002:
+
+| | | swing cru | disputados | Δ célula |
+|---|---|---|---|---|
+| brock | blissey + intimidate | **+0,1966** | 12/1489 | **+0,0016** |
+| brock | blissey + truant | −0,4490 | 12/1489 | −0,0036 |
+| koga | gyarados + guts | 0,0000 | **0/1489** | 0,0000 |
+| elite-4 | blissey + guts | +0,0001 | 14/1489 | 0,0000 |
+
+**Por isso a célula guarda os dois.** O `win` composto responde a "quanto
+muda a célula" — pouco. O `swing` responde a "quanto vale a habilidade onde
+ela se aplica" — muito mais, e é esse que compara a melhor versão de um mon
+com a base. Guardar ambos não custa nada: o cru já é calculado para compor.
+
+**Custo: 1,09× por célula.** Muito menos do que as 2,4× que estimei, porque
+o `contested_swing` reutiliza o `damage` e o `incoming` que o `blend` já
+produziu.
+
+### As 40 h já pagas contam
+
+O caminho é `out_dir / *chave / NNN.json`, logo a fatia `none` cai em
+`brock/none/000.json`. Como o estado do batch é o conjunto de ficheiros em
+disco, mover os antigos faz as 180 partições já feitas contarem:
+
+```
+python -m mon.run --migrate     # brock/000.json -> brock/none/000.json
+python -m mon.run --status
+python -m mon.run               # só as 4 fatias novas
+```
+
+A ressalva: esses ficheiros foram calculados com o pool de 194 moves, que
+incluía o Struggle (§4c), e não têm os campos `swing`/`contested`. Como fatia
+`none` estão certos — sem habilidade não há swing — mas ficam ≤0,0003
+desalinhados das novas. Quem quiser a tabela toda coerente não migra e
+recomputa as cinco.
+
+---
+
 ### 3.6 Score — desfecho da batalha, por distribuições
 
 **A métrica não é "quanto dano dou", é "ganho a troca".** Percentagem de dano não chega: a
@@ -1508,9 +1566,9 @@ pontos onde o modelo pode ficar melhor, e os sítios onde assumi um valor em vez
 1. **As chances de efeito do `move_meta` são modernas** e não há `move_changelog` para elas, logo
    não há como as reverter para Gen 3 a partir dos dados. Ficam por verificar. Quinta instância
    da armadilha.
-2. **O eixo das abilities** (~210 h): medir o swing nos defensores disputados em vez do
-   mediano, e pôr a ability na chave da grelha — 1,4 milhões de células. É o que permite
-   perguntar quanto valeria a melhor versão de um mon contra a base (§4d).
+2. ~~**O eixo das abilities**~~ **Construído** (§3.5d), por correr. O `export.py` empacota uma
+   fatia só (a `none`) porque as cinco punham a página em ~12 MB inline — **decisão por tomar**:
+   um ficheiro por fatia carregado a pedido, ou aceitar o download.
 3. **A contagem do Elite 4** (`gauntlet.ELITE_FOUR_MONS = 30`) é a única que não
    sai do mapa — 5 treinadores × 6 mons, dado e não derivado. É de lá que sai o
    relógio do status no checkpoint que mais importa (§3.9c).

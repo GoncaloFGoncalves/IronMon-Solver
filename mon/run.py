@@ -18,12 +18,17 @@ from mon.learnset import moves_known_at
 from mon.pool import DefenderPool
 from mon.score import score_variant
 from mon.tms import COMPATIBILITY, tms_available_at
-from mon.trainers import SPLITS
+from mon.gauntlet import checkpoint_mons
+from mon.trainers import SPLITS, load_trainers
 from mon.vector import ko_table
 from mon.variants import variants
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "camada0"
 SPECIES_PER_BLOCK = 20
+# O eixo das habilidades. `none` e uma fatia como as outras e **e a base**:
+# e contra ela que as restantes se comparam. So entram as que tem mecanica
+# modelada; as outras 69 dariam uma fatia identica a `none` (CONTEXT.md 4d).
+ABILITIES = ("none", "guts", "truant", "intimidate", "rock-head")
 # O `checkpoints.py` e o `tms.py` usam o nome por extenso; os splits usam slug.
 _CHECKPOINT_NAMES = {"brock": "Brock", "misty": "Misty", "surge": "Lt. Surge",
                      "erika": "Erika", "koga": "Koga", "sabrina": "Sabrina",
@@ -31,16 +36,43 @@ _CHECKPOINT_NAMES = {"brock": "Brock", "misty": "Misty", "surge": "Lt. Surge",
                      "elite-4": "Elite 4"}
 
 
-def all_partitions() -> list[Partition]:
-    """A chave e `(checkpoint,)`: 9 checkpoints x blocos de especies.
+def all_partitions(abilities=ABILITIES) -> list[Partition]:
+    """A chave e `(checkpoint, ability)`: 9 x 5 x blocos de especies.
 
     A curva de crescimento **nao** entra: o randomizer padroniza todos os mons
-    para FLUCTUATING, logo ha uma curva e nao seis. A chave fica tupla porque
-    e assim que uma dimensao nova se acrescenta sem invalidar o que ja esta
-    escrito -- foi o que aconteceu a esta.
+    para FLUCTUATING, logo ha uma curva e nao seis.
+
+    A chave era `(checkpoint,)` e passou a levar a habilidade -- era para isso
+    que ela era uma tupla. O caminho e `out_dir / *chave / NNN.json`, logo a
+    fatia `none` cai em `brock/none/000.json`: mover os ficheiros antigos de
+    `brock/` para `brock/none/` faz as 40 h ja pagas contarem, porque o estado
+    do batch e o conjunto de ficheiros em disco. Ver `python -m mon.run
+    --migrate`.
     """
-    return partitions([(checkpoint,) for checkpoint in SPLITS],
+    return partitions([(checkpoint, ability)
+                       for checkpoint in SPLITS for ability in abilities],
                       list(range(0, len(GEN_3), SPECIES_PER_BLOCK)))
+
+
+def migrate(out_dir=OUT_DIR) -> int:
+    """Move `<ckpt>/NNN.json` para `<ckpt>/none/NNN.json`.
+
+    Os ficheiros antigos **sao** a fatia sem habilidade: foram calculados com
+    o `score_variant` a nao receber `ability`, que e o mesmo que `none`. A
+    unica diferenca e o pool de 194 moves em vez de 193 (CONTEXT.md 4c), que
+    vale <= 0.0003.
+    """
+    moved = 0
+    for checkpoint in SPLITS:
+        folder = Path(out_dir) / checkpoint
+        if not folder.is_dir():
+            continue
+        destino = folder / "none"
+        for path in sorted(folder.glob("*.json")):
+            destino.mkdir(parents=True, exist_ok=True)
+            path.replace(destino / path.name)
+            moved += 1
+    return moved
 
 
 def status(out_dir=OUT_DIR) -> tuple[int, int]:
@@ -52,10 +84,19 @@ def status(out_dir=OUT_DIR) -> tuple[int, int]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="mon.run", description=__doc__)
     parser.add_argument("--checkpoint", help="correr so um checkpoint")
+    parser.add_argument("--ability", help="correr so uma fatia do eixo",
+                        choices=ABILITIES)
+    parser.add_argument("--migrate", action="store_true",
+                        help="mover os ficheiros antigos para a fatia `none`")
     parser.add_argument("--status", action="store_true",
                         help="dizer quanto falta e sair")
     parser.add_argument("--out", default=OUT_DIR, type=Path)
     args = parser.parse_args(argv)
+
+    if args.migrate:
+        moved = migrate(args.out)
+        print("%d ficheiros movidos para a fatia `none`." % moved)
+        return 0
 
     if args.status:
         feito, falta = status(args.out)
@@ -67,6 +108,8 @@ def main(argv=None) -> int:
         todas = [p for p in todas if p.key[0] == args.checkpoint]
         if not todas:
             parser.error("checkpoint desconhecido: %s" % args.checkpoint)
+    if args.ability:
+        todas = [p for p in todas if p.key[1] == args.ability]
 
     falta = len(pending(todas, args.out))
     print("%d particoes por fazer. Ctrl+C para parar; retoma-se daqui." % falta)
@@ -89,7 +132,7 @@ def _compute(part: Partition) -> dict:
     moves = [move for move in load_moves() if move.kind == "power" and move.power]
     upsides = load_upside()
     schedules = load_schedules()
-    checkpoint, = part.key
+    checkpoint, ability = part.key
     split = SPLITS.index(checkpoint)
     level = expected_levels()[split]
     # O adversario esta ao nivel que o mapa diz, nao ao meu: no Brock estou 8
@@ -97,6 +140,10 @@ def _compute(part: Partition) -> dict:
     their_level = opponent_levels()[split]
     table = ko_table()
     tms = len(tms_available_at(_CHECKPOINT_NAMES[checkpoint])) * COMPATIBILITY
+    # `none` e a ausencia, e o relogio da fila conta para as que dependem de
+    # status (3.9c): 7 mons no Brock, 30 no Elite 4.
+    wanted = "" if ability == "none" else ability
+    mons = checkpoint_mons(checkpoint, load_trainers())
 
     pool = DefenderPool([variant for other in species
                          for variant in variants(other, their_level, 31)])
@@ -110,14 +157,17 @@ def _compute(part: Partition) -> dict:
         for band, iv in BANDS:
             for attacker in variants(one, level, iv):
                 cell = score_variant(attacker, moves, pool, known=known,
+                                     ability=wanted, mons=mons,
                                      upsides=upsides, table=table)
                 rows.append({"species": one.number, "band": band,
                              "profile": list(attacker.profile),
                              "win": round(cell.win, 4),
                              "hp_left": round(cell.hp_left, 4),
                              "risk": round(cell.risk, 4),
+                             "swing": round(cell.swing, 4),
+                             "contested": round(cell.contested, 4),
                              "known": cell.known})
-    return {"checkpoint": checkpoint, "level": level,
+    return {"checkpoint": checkpoint, "ability": ability, "level": level,
             "opponent_level": their_level, "rows": rows}
 
 

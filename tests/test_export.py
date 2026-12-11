@@ -130,3 +130,28 @@ def test_the_three_arrays_stay_aligned_against_the_json_on_disk():
             assert risk[index] == round(row["risk"] * SCALE), (checkpoint, row)
             conferidas += 1
     assert conferidas > 100
+
+
+def test_the_payload_reads_either_disk_layout(tmp_path):
+    # Antes do eixo das habilidades os ficheiros estavam em `<ckpt>/NNN.json`;
+    # agora estao em `<ckpt>/<ability>/NNN.json`. Ler so a nova deixava a
+    # pagina vazia sem erro nenhum.
+    from mon.export import build_payload
+    linha = {"species": 1, "band": "20+",
+             "profile": ["physical", "def_tank", "fast"],
+             "win": 0.5, "hp_left": 0.25, "risk": 0.1, "known": 4}
+    antigo = tmp_path / "brock"
+    antigo.mkdir()
+    (antigo / "000.json").write_text(json.dumps(
+        {"checkpoint": "brock", "level": 19, "opponent_level": 18,
+         "rows": [linha]}))
+    velho = build_payload(tmp_path, ["brock"])
+
+    novo_dir = tmp_path / "brock" / "none"
+    novo_dir.mkdir()
+    (novo_dir / "000.json").write_text(json.dumps(
+        {"checkpoint": "brock", "ability": "none", "level": 19,
+         "opponent_level": 18, "rows": [linha]}))
+    novo = build_payload(tmp_path, ["brock"])
+    assert velho["missing"] == novo["missing"]
+    assert _decode(velho["win"])[:1] == _decode(novo["win"])[:1]

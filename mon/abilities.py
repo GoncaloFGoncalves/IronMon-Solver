@@ -1,29 +1,13 @@
-"""PARQUEADO -- nada no produto chama este modulo.
+"""O aproveitamento de uma habilidade, como swing na troca.
 
-As abilities sairam da pagina e do kernel em [este commit]. O modelo fica
-aqui porque esta testado e e a especificacao do trabalho que falta, nao
-porque corra: o `score_variant` ja nao aceita `ability=`, e nem a tabela nem
-o visualizador mostram habilidades.
+Nao ha formula por familia de efeito (GRUPOS.md D). O valor e o **swing na
+troca**, e por isso o mesmo Guts vale muito a um mon que esta a perder por
+pouco e nada a um que ja ganha sempre.
 
-**Porque saiu.** O eixo nao estava na grelha -- a chave e
-(checkpoint, especie, banda, perfil) -- logo ha 27 variantes por especie e
-nao 27 por ability. O atalho que o kernel usava, medir o swing contra o
-defensor **mediano**, dava zero para tres das quatro habilidades modeladas,
-porque contra o mediano a vitoria ja esta saturada:
-
-    blissey, brock, physical/def_tank/fast
-      nenhuma 0.9039   guts 0.9039   intimidate 0.9039   rock-head 0.9039
-      truant  0.7789   <- o unico que mexia
-
-Mostrar quatro valores de que tres sao bit a bit iguais e pior que nao
-mostrar nada.
-
-**O que falta.** Medir o swing nos defensores **disputados** (0.02 < win <
-0.98), que e onde a habilidade pesa: +0.0398 no Brock contra +0.0001 no
-Elite 4 para o Guts. Isso custa ~210 h de recomputacao e poe a grelha em
-1.4 milhoes de celulas. Ver CONTEXT.md 5.
-
-Aproveitamento das habilidades: swing na batalha, nao valor de familia.
+**Mede-se nos defensores disputados**, nao no mediano. Contra o mediano o
+`win_probability` ja e 1.0000 e contra certeza absoluta nada pode mexer: era
+por isso que o atalho antigo dava zero para tres das quatro habilidades
+modeladas (CONTEXT.md 4d). Disputado e `0.02 < win < 0.98`.
 
 A habilidade entra depois do moveset (CONTEXT.md 3.5b): o mesmo Guts e
 decisivo num mon fisico e nulo num special. Logo o valor nao e uma constante
@@ -192,3 +176,41 @@ def utilization(ability: str, ctx: MonContext, mons: int = DEFAULT_MONS) -> floa
     if feasibility is None:
         return swing(ability, ctx)
     return swing(ability, ctx) * feasibility(mons)
+
+
+CONTEST_LOW, CONTEST_HIGH = 0.02, 0.98
+# Coprimo com os 27 perfis: um passo que divida 27 apanha sempre os mesmos
+# perfis de cada especie (ver `export.PROFILES` e CONTEXT.md 3.9b).
+CONTEST_STRIDE = 7
+
+
+def contested_swing(attacker, moves, pool, incoming, damage, ability: str,
+                    mons: int, stride: int = CONTEST_STRIDE):
+    """`(swing medio nos disputados, quantos disputados, quantos vistos)`.
+
+    O swing medio e **dentro dos disputados**: para o levar a uma celula, que
+    e a media sobre o pool todo, tem de ser pesado por `disputados / vistos`.
+    Quem chama e que compoe, porque as duas leituras servem para coisas
+    diferentes -- ver `score._with_ability`.
+    """
+    if not ability:
+        return 0.0, 0, 0
+    best = damage.max(axis=0)
+    physical = any(move.is_physical for move in moves)
+    total = 0.0
+    contested = seen = 0
+    for index in range(0, len(pool.hp), stride):
+        seen += 1
+        me = Combatant(damage=float(best[index]), hp=float(attacker.hp),
+                       speed=float(attacker.speed))
+        them = Combatant(damage=float(incoming[index]),
+                         hp=float(pool.hp[index]),
+                         speed=float(pool.speed[index]))
+        base = win_probability(me, them)
+        if not CONTEST_LOW < base < CONTEST_HIGH:
+            continue
+        contested += 1
+        total += utilization(ability, MonContext(
+            me=me, them=them, physical=physical,
+            incoming_physical=bool(pool.physical[index])), mons=mons)
+    return (total / contested if contested else 0.0), contested, seen

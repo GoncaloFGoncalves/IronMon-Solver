@@ -134,3 +134,60 @@ def test_the_cell_carries_the_lethal_share():
     assert cells["gyarados"].risk > cells["snorlax"].risk
     for cell in cells.values():
         assert 0.0 <= cell.risk <= 1.0
+
+
+def test_the_cell_carries_both_the_raw_swing_and_the_contested_share():
+    # Sao duas perguntas diferentes e por isso dois numeros. O `win` composto
+    # diz quanto muda a celula; o `swing` diz quanto vale a habilidade onde
+    # ela se aplica. A segunda e a que compara a melhor versao com a base.
+    from mon.score import score_variant
+    from mon.variants import variants
+    species, moves, pool = _setup()
+    one = [s for s in species if s.name == "blissey"][0]
+    me = [v for v in variants(one, 70, 27)
+          if v.profile == ("physical", "def_tank", "fast")][0]
+
+    base = score_variant(me, moves, pool, known=19)
+    assert base.swing == 0.0 and base.contested == 0.0
+
+    com = score_variant(me, moves, pool, known=19, ability="truant", mons=7)
+    assert com.swing < 0.0, "o truant e sempre mau"
+    assert 0.0 < com.contested < 0.5, "os disputados sao uma minoria do pool"
+
+
+def test_the_composition_is_the_swing_weighted_by_the_contested_share():
+    # O invariante: a celula e a media sobre o pool TODO, e a habilidade so
+    # mexe nos disputados. Somar o swing cru seria dizer que se aplica aos
+    # 10 422 -- e a diferenca entre +0.04 e +0.002.
+    from mon.score import score_variant
+    from mon.variants import variants
+    species, moves, pool = _setup()
+    one = [s for s in species if s.name == "blissey"][0]
+    me = [v for v in variants(one, 70, 27)
+          if v.profile == ("physical", "def_tank", "fast")][0]
+    base = score_variant(me, moves, pool, known=19)
+    for ability in ("guts", "truant", "intimidate"):
+        com = score_variant(me, moves, pool, known=19, ability=ability, mons=7)
+        esperado = base.win + com.swing * com.contested
+        assert abs(com.win - max(0.0, min(1.0, esperado))) < 1e-9, ability
+        # E o efeito na celula e muito menor que o swing cru.
+        if com.swing:
+            assert abs(com.win - base.win) < abs(com.swing)
+
+
+def test_the_dungeon_queue_discounts_a_status_ability():
+    # O Guts precisa de status, e o relogio da fila desconta-o: 7 mons no
+    # Brock contra 30 no Elite 4 (3.9c).
+    from mon.score import score_variant
+    from mon.variants import variants
+    species, moves, pool = _setup()
+    one = [s for s in species if s.name == "blissey"][0]
+    me = [v for v in variants(one, 70, 27)
+          if v.profile == ("physical", "def_tank", "fast")][0]
+    curto = score_variant(me, moves, pool, known=19, ability="guts", mons=7)
+    longo = score_variant(me, moves, pool, known=19, ability="guts", mons=30)
+    assert curto.swing > longo.swing
+    # O Truant nao depende de condicao nenhuma, logo nao leva desconto.
+    a = score_variant(me, moves, pool, known=19, ability="truant", mons=7)
+    b = score_variant(me, moves, pool, known=19, ability="truant", mons=30)
+    assert a.swing == b.swing

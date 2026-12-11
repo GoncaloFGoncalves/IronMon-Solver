@@ -31,8 +31,18 @@ def cell_index(checkpoint: int, species: int, band: int, profile: int) -> int:
             + band) * len(PROFILES) + profile
 
 
-def build_payload(root, checkpoints=SPLITS) -> dict:
-    """Le as particoes do disco e devolve o payload do visualizador."""
+def build_payload(root, checkpoints=SPLITS, ability="none") -> dict:
+    """Le as particoes do disco e devolve o payload do visualizador.
+
+    `ability` e a fatia do eixo a empacotar. Por omissao a `none`, que e a
+    base: a pagina mostra um mon sem habilidade, e as outras fatias servem
+    para comparar. Empacotar as cinco punha a pagina em ~12 MB inline, o que
+    e uma decisao por tomar (CONTEXT.md 5).
+
+    Aceita as duas disposicoes em disco: `<ckpt>/NNN.json`, de antes do eixo
+    existir, e `<ckpt>/<ability>/NNN.json`, de depois. Sem isto a construcao
+    nao encontrava nada e a pagina saia vazia **sem erro**.
+    """
     root = Path(root)
     total = len(checkpoints) * SPECIES_COUNT * len(BANDS) * len(PROFILES)
     win = array.array("H", [MISSING]) * total
@@ -47,7 +57,9 @@ def build_payload(root, checkpoints=SPLITS) -> dict:
     meta, known = [], []
 
     for ci, checkpoint in enumerate(checkpoints):
-        folder = root / checkpoint
+        folder = root / checkpoint / ability
+        if not folder.is_dir():
+            folder = root / checkpoint   # disposicao de antes do eixo
         per_species = [0] * SPECIES_COUNT
         level = opponent = 0
         for path in sorted(folder.glob("*.json")):

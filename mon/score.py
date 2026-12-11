@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from mon.abilities import contested_swing
 from mon.battle import Combatant
 from mon.incoming import incoming_profile, lethal_cap
 from mon.orderstat import expected_best
@@ -35,10 +36,13 @@ class Cell:
     hp_left: float      # E[HP restante | ganhar], em fracao do meu maximo
     known: int          # quantos moves o mon conhecia
     risk: float = 0.0   # P(ele ter sorteado um move que me mata de um)
+    # O eixo das habilidades, e os dois sao numeros diferentes:
+    swing: float = 0.0      # ganho MEDIO NOS DISPUTADOS -- "quanto vale a ability"
+    contested: float = 0.0  # fraccao do pool em que a troca estava em disputa
 
 
 def score_variant(attacker: Variant, moves, pool: DefenderPool,
-                  known: int = SLOTS,
+                  known: int = SLOTS, ability: str = "", mons: int = 7,
                   upsides=None, table=None, threat_moves=None) -> Cell:
     """A celula: esta variante, com N moves aleatorios deste pool de moves.
 
@@ -47,10 +51,11 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     Na camada 0 os dois coincidem, mas numa consulta de moveset concreto eu
     passo 4 moves e ele continua a sortear dos 194 -- daqui o parametro.
 
-    **A celula nao conta abilities.** O eixo nao esta na grelha e o atalho
-    que aqui estava -- medir o swing contra o defensor mediano -- dava zero
-    para tres das quatro habilidades modeladas, porque contra o mediano a
-    vitoria ja esta saturada. Ver `mon/abilities.py` e CONTEXT.md 5.
+    `ability` e `mons` sao o eixo das habilidades: o swing mede-se nos
+    defensores **disputados** e e composto na celula pesado pela fracção
+    deles, porque a celula e a media sobre o pool todo (ver
+    `_with_ability`). `mons` e o tamanho da fila sem cura do checkpoint, que
+    desconta habilidades que dependem de status.
     """
     threat_moves = moves if threat_moves is None else threat_moves
     table = ko_table() if table is None else table
@@ -69,7 +74,8 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     win, hp_left = expected_best(wins, known, companion=hps)
     cell = Cell(float(win.mean()), float(hp_left.mean()) / attacker.hp, known,
                 float(share.mean()))
-    return cell
+    return _with_ability(cell, attacker, moves, pool, safe, damage, ability,
+                         mons)
 
 
 def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
@@ -157,3 +163,32 @@ def _with_upside(wins, attacker, moves, pool, incoming, upsides):
                  - upside_value(me, them, Upside(), move.is_physical))
         out[index] = np.clip(out[index] + swing, 0.0, 1.0)
     return out
+
+
+def _with_ability(cell: Cell, attacker: Variant, moves, pool: DefenderPool,
+                  incoming, damage, ability: str, mons: int) -> Cell:
+    """Compoe o swing na celula, pesado pela fraccao de disputados.
+
+    A celula e a media de `P(ganhar)` sobre o pool todo. A habilidade mexe
+    so nos matchups disputados -- nos outros a vitoria ja e 0 ou 1 e nada
+    muda -- logo o efeito na media e
+
+        swing_medio_nos_disputados x (disputados / vistos)
+
+    Somar o swing cru seria dizer que ele se aplica aos 10 422, e nao se
+    aplica. E a diferenca entre +0.04 e +0.002.
+    """
+    if not ability:
+        return cell
+    swing, contested, seen = contested_swing(
+        attacker, moves, pool, incoming, damage, ability, mons)
+    if not seen:
+        return cell
+    share = contested / seen
+    # Os dois numeros ficam guardados porque respondem a perguntas
+    # diferentes: o `win` composto diz "quanto muda a celula" (pouco: a
+    # habilidade mexe em 1% dos matchups), e o `swing` diz "quanto vale a
+    # habilidade onde ela se aplica" (muito mais). A segunda e a que serve
+    # para comparar a melhor versao de um mon com a base.
+    return Cell(max(0.0, min(1.0, cell.win + swing * share)), cell.hp_left,
+                cell.known, cell.risk, swing, share)
