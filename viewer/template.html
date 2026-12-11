@@ -149,6 +149,7 @@ tbody tr[aria-selected="true"] { background: var(--accent-soft); }
 .rank { font-family: var(--mono); color: var(--fg-faint); text-align: right; width: 1%; }
 .name { font-weight: 600; text-transform: capitalize; }
 .types { font-family: var(--mono); font-size: 10.5px; color: var(--fg-faint); }
+.dex { font-family: var(--mono); font-size: 10.5px; color: var(--fg-faint); margin-right: 5px; }
 .prof { font-family: var(--mono); font-size: 11px; color: var(--fg-dim); }
 .pill {
   display: inline-block; font-family: var(--mono); font-size: 11px;
@@ -251,7 +252,7 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
       <h2>Ranking <span id="rankNote"></span></h2>
       <div class="scroll"><table id="rank">
         <thead><tr>
-          <th class="rank">#</th><th>Mon</th><th class="num">BST</th><th>Perfil</th>
+          <th class="rank">Pos.</th><th>Mon</th><th class="num">BST</th><th>Perfil</th>
           <th class="num" data-sort="win">Vitória</th>
           <th class="num" data-sort="hp">HP</th>
           <th class="num" data-sort="risk">Risco</th>
@@ -573,13 +574,18 @@ function renderRank() {
     tr.dataset.p = r.p;
     if (r.s === state.pick.s && r.p === chosen) tr.setAttribute("aria-selected", "true");
     const mon = cell();
+    // O numero da dex tem de estar visivel: a pesquisa casa com ele, e a
+    // coluna da esquerda e a posicao no ranking (vai a 9693), nao a dex.
+    const dex = document.createElement("span");
+    dex.className = "dex";
+    dex.textContent = "#" + r.sp[0];
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = r.sp[1];
     const types = document.createElement("span");
     types.className = "types";
     types.textContent = " " + r.sp[2].join("/");
-    mon.append(name, types);
+    mon.append(dex, name, types);
     const win = cell(undefined, "num");
     win.append(pill(r.win, "win"));
     const hp = cell(undefined, "num");
@@ -621,7 +627,7 @@ function renderPick() {
   const verdict = $("verdict");
   verdict.innerHTML = "";
   const title = document.createElement("strong");
-  title.textContent = sp[1];
+  title.textContent = "#" + sp[0] + " " + sp[1];
   const sub = document.createElement("span");
   sub.className = "types";
   sub.textContent = " " + sp[2].join("/") + " · BST " + sp[3]
@@ -792,13 +798,16 @@ function renderWorst(attacker, chosen, pool, profile) {
     const prof = DATA.profiles[r.index % P];
     const tr = document.createElement("tr");
     const mon = cell();
+    const dex = document.createElement("span");
+    dex.className = "dex";
+    dex.textContent = "#" + sp[0];
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = sp[1];
     const types = document.createElement("span");
     types.className = "types";
     types.textContent = " " + sp[2].join("/");
-    mon.append(name, types);
+    mon.append(dex, name, types);
     const win = cell(undefined, "num");
     win.append(pill(Math.round(r.win * SCALE), "win"));
     tr.append(mon, cell(prof.join(" · "), "prof"), win,
