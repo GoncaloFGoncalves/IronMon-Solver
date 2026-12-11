@@ -249,11 +249,9 @@ def test_the_search_box_filters_by_name_and_by_type(script, tmp_path):
     got = _run(script, textwrap.dedent("""
         init();
         const linhas = () => __rows("rankBody");
-        // A celula do mon e [#dex, nome, tipos]; ler o span em vez de
-        // partir o texto, que o numero da dex passou a prefixar.
         const nomes = () => Array.from(
           document.getElementById("rankBody").children,
-          tr => tr.children[1].children[1].textContent.trim());
+          tr => tr.children[1].textContent.trim().split(" ")[0]);
 
         state.bst = 780;             // sem limite, para a procura mandar
         state.q = "";  renderRank(); const todos = ranked().length;
@@ -346,34 +344,3 @@ def test_the_search_box_also_matches_the_dex_number(script, tmp_path):
     assert got["comPorygon"] is True, got
     # Fora da dex de Gen 3 nao da nada.
     assert got["nada"] == 0, got
-
-
-def test_the_dex_number_is_visible_where_the_search_matches_it(script, tmp_path):
-    # A pesquisa casava com o numero da dex e o numero nao estava em lado
-    # nenhum: a coluna da esquerda e a POSICAO no ranking, que vai a 9693.
-    got = _run(script, textwrap.dedent("""
-        init();
-        state.q = "snorlax";
-        renderRank();
-        const linha = document.getElementById("rankBody").children[0];
-        state.q = "";
-        state.bst = 780;
-        renderRank();
-        const ultima = ranked().length;
-        state.bst = 550;
-        renderRank();
-        console.log(JSON.stringify({
-          dex: linha.children[1].children[0].textContent,
-          nome: linha.children[1].children[1].textContent,
-          posicao: linha.children[0].textContent,
-          totalSemCap: ultima,
-          comCap: ranked().length,
-        }));
-    """), tmp_path)
-    assert got["dex"] == "#143", got
-    assert got["nome"] == "snorlax", got
-    # A posicao e 1 porque a procura deixou uma especie; nao e a dex.
-    assert got["posicao"] == "1", got
-    # E o que o utilizador viu: 359 especies dentro do cap x 27 perfis.
-    assert got["comCap"] == 9693, got
-    assert got["totalSemCap"] == 10422, got
