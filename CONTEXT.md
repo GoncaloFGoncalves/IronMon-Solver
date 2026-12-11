@@ -754,9 +754,20 @@ muda a célula" — pouco. O `swing` responde a "quanto vale a habilidade onde
 ela se aplica" — muito mais, e é esse que compara a melhor versão de um mon
 com a base. Guardar ambos não custa nada: o cru já é calculado para compor.
 
-**Custo: 1,09× por célula.** Muito menos do que as 2,4× que estimei, porque
-o `contested_swing` reutiliza o `damage` e o `incoming` que o `blend` já
-produziu.
+**Custo: 1,02× por célula** — o `contested_swing` reutiliza o `damage` e o
+`incoming` que o `blend` já produziu, e a chamada ao `utilization` só acontece
+nos disputados, que são ~1%.
+
+**Mas o total é 165 h, não 121.** Medido numa partição a sério: 827 s, contra
+os ~810 s da partição sem habilidade depois do 4b. As 121 h vinham de
+extrapolar uma célula do Brock, que é a mais barata da tabela — nível 19,
+cinco moves conhecidos. A média real por célula é ~510 ms, não 387.
+
+| | partições | horas |
+|---|---|---|
+| uma fatia | 180 | 41,4 |
+| 4 fatias novas (com `--migrate`) | 720 | **165** |
+| 5 fatias (sem migrar) | 900 | **207** |
 
 ### As 40 h já pagas contam
 

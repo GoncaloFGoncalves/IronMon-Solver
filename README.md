@@ -79,7 +79,7 @@ Precisa de Python 3.12 e numpy.
 python -m mon.run --status      # quanto falta calcular
 python -m mon.run --migrate     # as 40 h já feitas passam a ser a fatia `none`
 python -m mon.run               # a camada 0; Ctrl+C a qualquer momento
-python -m mon.run --ability guts   # só uma fatia do eixo
+python -m mon.run --ability guts   # só uma fatia do eixo (41 h)
 python -m mon.viewer            # reconstrói docs/index.html
 python -m pytest tests/         # 305 testes
 ```
