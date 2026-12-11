@@ -211,7 +211,7 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
   <div class="controls">
     <div class="field">
       <label for="q">Pesquisar</label>
-      <input type="search" id="q" placeholder="nome, tipo ou nº" autocomplete="off"
+      <input type="search" id="q" placeholder="nome, tipo ou posição" autocomplete="off"
              spellcheck="false">
     </div>
     <div class="field">
@@ -478,29 +478,28 @@ function buildRail() {
   });
 }
 
-/* Casa a pesquisa com o numero da dex, o nome ou um dos tipos: "water"
-   filtra os Water, "lax" chega ao Snorlax, "143" ao mesmo pelo numero. Sem
-   termo, passa tudo.
-   Os tres sao OR e nao alternativas: o `porygon2` tem um digito no nome, logo
-   escrever "2" tem de o encontrar e tambem os numeros que comecam por 2. */
+/* Casa pelo nome ou por um dos tipos: "water" filtra os Water, "lax" chega
+   ao Snorlax. Numeros nao passam por aqui -- sao posicoes, e tratam-se depois
+   de ordenar (ver `ranked`). */
 function matches(sp, needle) {
   if (!needle) return true;
   if (sp[1].includes(needle)) return true;
-  if (sp[2].some(kind => kind.toLowerCase().includes(needle))) return true;
-  if (!/^\d+$/.test(needle)) return false;
-  // Exacto para aceitar zeros a esquerda ("006"), prefixo para funcionar a
-  // meio de escrever ("14" da o 14 e os 140-149).
-  return sp[0] === Number(needle) || String(sp[0]).startsWith(needle);
+  return sp[2].some(kind => kind.toLowerCase().includes(needle));
 }
 
-function ranked() {
+const POSITION = /^\d+$/;
+
+/* Todas as variantes que passam os filtros de estrutura (BST, banda, perfil),
+   ordenadas pela metrica, com a posicao atribuida.
+   A posicao e calculada **antes** do texto da caixa, de proposito: se fosse
+   depois, "100" queria dizer um mon diferente conforme o que estivesse
+   escrito, e a procura por posicao deixava de ter sentido. */
+function sorted() {
   const metric = metricNow();
-  const needle = state.q.trim().toLowerCase();
   const out = [];
   for (let s = 0; s < S; s++) {
     const sp = DATA.species[s];
     if (sp[3] > state.bst) continue;
-    if (!matches(sp, needle)) continue;
     for (let p = 0; p < P; p++) {
       const prof = DATA.profiles[p];
       if (state.off && prof[0] !== state.off) continue;
@@ -514,7 +513,20 @@ function ranked() {
   out.sort((a, b) => metric === "win" ? (b.win - a.win || b.hp - a.hp)
                    : metric === "risk" ? (a.risk - b.risk || b.win - a.win)
                    : (b.hp - a.hp || b.win - a.win));
+  for (let i = 0; i < out.length; i++) out[i].pos = i + 1;
   return out;
+}
+
+function ranked() {
+  const needle = state.q.trim().toLowerCase();
+  const all = sorted();
+  // Um numero e uma posicao: "100" e o centesimo melhor, nao a dex 100.
+  if (POSITION.test(needle)) {
+    const pos = Number(needle);
+    return all.slice(Math.max(0, pos - 1), pos);
+  }
+  if (!needle) return all;
+  return all.filter(r => matches(r.sp, needle));
 }
 
 function pill(value, kind) {
@@ -551,18 +563,32 @@ function renderRank() {
   const chosen = profileIndex(state.pick.off, state.pick.def, state.pick.tempo);
   const nomes = { win: "vitória", hp: "HP", risk: "risco (menos é melhor)" };
   const procura = state.q.trim();
-  $("rankNote").textContent = all.length.toLocaleString("pt-PT")
-    + " variantes · ordenado por " + nomes[metric]
-    + (procura ? " · a filtrar por \u201c" + procura + "\u201d" : "");
+  const total = sorted().length;
+  const porPosicao = POSITION.test(procura);
+  $("rankNote").textContent =
+    (porPosicao
+      ? "posição " + Number(procura).toLocaleString("pt-PT") + " de "
+        + total.toLocaleString("pt-PT")
+      : all.length.toLocaleString("pt-PT") + " variantes")
+    + " · ordenado por " + nomes[metric]
+    + (procura && !porPosicao ? " · a filtrar por \u201c" + procura + "\u201d" : "");
   document.querySelectorAll("#rank th[data-sort]").forEach(th =>
     th.classList.toggle("sorted", th.dataset.sort === metric));
 
   body.innerHTML = "";
   if (!all.length) {
     const tr = document.createElement("tr");
-    const td = cell(state.q.trim()
-      ? "Nada corresponde a \u201c" + state.q.trim() + "\u201d com estes filtros."
-      : "Nenhuma variante passa estes filtros.", "empty");
+    const procurado = state.q.trim();
+    const td = cell(
+      POSITION.test(procurado)
+        ? (sorted().length
+            ? "Só há " + sorted().length.toLocaleString("pt-PT")
+              + " variantes com estes filtros; a posição " + Number(procurado)
+              + " não existe."
+            : "Nenhuma variante passa estes filtros.")
+        : procurado
+          ? "Nada corresponde a \u201c" + procurado + "\u201d com estes filtros."
+          : "Nenhuma variante passa estes filtros.", "empty");
     td.colSpan = 8;
     tr.append(td);
     body.append(tr);
@@ -586,7 +612,7 @@ function renderRank() {
     hp.append(pill(r.hp, "hp"));
     const risk = cell(undefined, "num");
     risk.append(pill(r.risk, "risk"));
-    tr.append(cell(n + 1, "rank"), mon, cell(r.sp[3], "num"),
+    tr.append(cell(r.pos, "rank"), mon, cell(r.sp[3], "num"),
               cell(r.prof.join(" · "), "prof"), win, hp, risk,
               cell(known[r.s], "num"));
     tr.onclick = () => {

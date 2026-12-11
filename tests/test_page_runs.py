@@ -315,32 +315,64 @@ def test_the_search_composes_with_the_other_filters(script, tmp_path):
     assert got["comBst"] == 0, got
 
 
-def test_the_search_box_also_matches_the_dex_number(script, tmp_path):
+def test_a_number_in_the_box_finds_that_position(script, tmp_path):
+    # Um numero e a POSICAO no ranking, nao a dex: "100" e o centesimo melhor.
     got = _run(script, textwrap.dedent("""
         init();
-        state.bst = 780;
-        const especies = () => [...new Set(ranked().map(r => r.sp[1]))];
-        const numeros = () => [...new Set(ranked().map(r => r.sp[0]))].sort((a,b)=>a-b);
+        const linha = () => {
+          const tr = document.getElementById("rankBody").children[0];
+          return tr ? { pos: tr.children[0].textContent,
+                        nome: tr.children[1].textContent.trim() } : null;
+        };
+        state.q = ""; renderRank();
+        const todas = ranked().length;
+        const primeiras = ranked().slice(0, 3).map(r => [r.pos, r.sp[1]]);
 
-        state.q = "143"; const exacto = especies();
-        state.q = "0143"; const comZeros = especies();
-        state.q = "14"; const prefixo = numeros();
-        state.q = "2"; const comPorygon = especies().includes("porygon2");
-        state.q = "999"; const nada = ranked().length;
+        state.q = "1";   renderRank(); const p1 = linha();
+        state.q = "100"; renderRank(); const p100 = linha();
+        const umaSo = ranked().length;
+        state.q = String(todas); renderRank(); const ultima = linha();
+        state.q = String(todas + 1); renderRank();
+        const fora = ranked().length;
+        const aviso = document.getElementById("rankBody").textContent;
+        state.q = "0"; renderRank(); const zero = ranked().length;
         console.log(JSON.stringify({
-          exacto, comZeros, prefixo: prefixo.slice(0, 12),
-          quantosPrefixo: prefixo.length, comPorygon, nada,
+          todas, primeiras, p1, p100, umaSo, ultima, fora, aviso, zero,
         }));
     """), tmp_path)
-    # O numero exacto da uma especie so.
-    assert got["exacto"] == ["snorlax"], got
-    # Zeros a esquerda contam como o mesmo numero.
-    assert got["comZeros"] == ["snorlax"], got
-    # Prefixo: o 14 e os 140-149, para funcionar a meio de escrever.
-    assert got["prefixo"][0] == 14, got
-    assert 140 in got["prefixo"] and 149 in got["prefixo"], got
-    assert got["quantosPrefixo"] == 11, got
-    # O numero e o nome sao OR: o porygon2 tem um digito no nome.
-    assert got["comPorygon"] is True, got
-    # Fora da dex de Gen 3 nao da nada.
-    assert got["nada"] == 0, got
+    # O que o utilizador ve com o cap de 550: 359 especies x 27 perfis.
+    assert got["todas"] == 9693, got
+    # Um numero devolve exactamente uma linha.
+    assert got["umaSo"] == 1, got
+    # E a linha certa: a posicao 1 e o primeiro do ranking sem procura.
+    assert got["p1"]["pos"] == "1", got
+    assert got["p1"]["nome"].startswith(got["primeiras"][0][1]), got
+    # A posicao mostrada e a verdadeira, nao o indice da fatia.
+    assert got["p100"]["pos"] == "100", got
+    # A ultima posicao existe; a seguinte nao, e a mensagem diz o limite.
+    assert got["ultima"]["pos"] == "9693", got
+    assert got["fora"] == 0, got
+    assert "9693" in got["aviso"] and "9694" in got["aviso"], got
+    # Zero nao e uma posicao.
+    assert got["zero"] == 0, got
+
+
+def test_positions_do_not_move_when_the_text_filter_changes(script, tmp_path):
+    # O invariante que obriga a ordenar antes de filtrar: se a posicao fosse
+    # atribuida depois do texto, "100" queria dizer um mon diferente conforme
+    # o que estivesse escrito na caixa.
+    got = _run(script, textwrap.dedent("""
+        init();
+        state.q = "100"; renderRank();
+        const porPosicao = ranked()[0];
+        state.q = porPosicao.sp[1]; renderRank();
+        const porNome = ranked().find(r => r.p === porPosicao.p);
+        console.log(JSON.stringify({
+          mesmaVariante: porNome.s === porPosicao.s,
+          posicaoPorPosicao: porPosicao.pos,
+          posicaoPorNome: porNome.pos,
+        }));
+    """), tmp_path)
+    assert got["mesmaVariante"] is True, got
+    # A mesma variante tem a mesma posicao nas duas procuras.
+    assert got["posicaoPorPosicao"] == got["posicaoPorNome"] == 100, got
