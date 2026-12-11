@@ -211,7 +211,7 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
   <div class="controls">
     <div class="field">
       <label for="q">Pesquisar</label>
-      <input type="search" id="q" placeholder="nome ou tipo" autocomplete="off"
+      <input type="search" id="q" placeholder="nome, tipo ou nº" autocomplete="off"
              spellcheck="false">
     </div>
     <div class="field">
@@ -871,12 +871,19 @@ function buildRail() {
   });
 }
 
-/* Casa a pesquisa com o nome ou com um dos tipos: escrever "water" filtra
-   os Water, escrever "lax" chega ao Snorlax. Sem termo, passa tudo. */
+/* Casa a pesquisa com o numero da dex, o nome ou um dos tipos: "water"
+   filtra os Water, "lax" chega ao Snorlax, "143" ao mesmo pelo numero. Sem
+   termo, passa tudo.
+   Os tres sao OR e nao alternativas: o `porygon2` tem um digito no nome, logo
+   escrever "2" tem de o encontrar e tambem os numeros que comecam por 2. */
 function matches(sp, needle) {
   if (!needle) return true;
   if (sp[1].includes(needle)) return true;
-  return sp[2].some(kind => kind.toLowerCase().includes(needle));
+  if (sp[2].some(kind => kind.toLowerCase().includes(needle))) return true;
+  if (!/^\d+$/.test(needle)) return false;
+  // Exacto para aceitar zeros a esquerda ("006"), prefixo para funcionar a
+  // meio de escrever ("14" da o 14 e os 140-149).
+  return sp[0] === Number(needle) || String(sp[0]).startsWith(needle);
 }
 
 function ranked() {

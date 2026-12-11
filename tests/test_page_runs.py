@@ -313,3 +313,34 @@ def test_the_search_composes_with_the_other_filters(script, tmp_path):
     assert got["soFisico"] is True, got
     # O BST continua a cortar mesmo com procura activa.
     assert got["comBst"] == 0, got
+
+
+def test_the_search_box_also_matches_the_dex_number(script, tmp_path):
+    got = _run(script, textwrap.dedent("""
+        init();
+        state.bst = 780;
+        const especies = () => [...new Set(ranked().map(r => r.sp[1]))];
+        const numeros = () => [...new Set(ranked().map(r => r.sp[0]))].sort((a,b)=>a-b);
+
+        state.q = "143"; const exacto = especies();
+        state.q = "0143"; const comZeros = especies();
+        state.q = "14"; const prefixo = numeros();
+        state.q = "2"; const comPorygon = especies().includes("porygon2");
+        state.q = "999"; const nada = ranked().length;
+        console.log(JSON.stringify({
+          exacto, comZeros, prefixo: prefixo.slice(0, 12),
+          quantosPrefixo: prefixo.length, comPorygon, nada,
+        }));
+    """), tmp_path)
+    # O numero exacto da uma especie so.
+    assert got["exacto"] == ["snorlax"], got
+    # Zeros a esquerda contam como o mesmo numero.
+    assert got["comZeros"] == ["snorlax"], got
+    # Prefixo: o 14 e os 140-149, para funcionar a meio de escrever.
+    assert got["prefixo"][0] == 14, got
+    assert 140 in got["prefixo"] and 149 in got["prefixo"], got
+    assert got["quantosPrefixo"] == 11, got
+    # O numero e o nome sao OR: o porygon2 tem um digito no nome.
+    assert got["comPorygon"] is True, got
+    # Fora da dex de Gen 3 nao da nada.
+    assert got["nada"] == 0, got
