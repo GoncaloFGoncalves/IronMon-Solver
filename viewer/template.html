@@ -284,8 +284,11 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
 
   <section class="panel moveset">
     <h2>Moveset concreto <span id="msWhere"></span></h2>
-    <p class="note">A tabela acima assume moves aleatórios. Aqui escolhes os quatro e o cálculo corre na hora, contra os mesmos 10 422 adversários. Troca um slot e vê os dois números mexerem.</p>
+    <p class="note">A tabela acima assume moves aleatórios. Aqui escolhes os quatro e a ability, e o cálculo corre na hora contra os mesmos 10 422 adversários. O swing da ability é medido só nos matchups <strong>disputados</strong> — contra o adversário mediano a vitória já é 1.000 e nenhuma habilidade pode mexer — e é descontado pelo tamanho da fila sem cura daquele checkpoint: no Elite 4 são 30 mons, e o burn do Guts mata antes do fim.</p>
     <div class="slots" id="slots"></div>
+    <div class="pick">
+      <div class="field"><label for="msAbility">Ability</label><select id="msAbility"></select></div>
+    </div>
     <div class="scroll"><table>
       <thead><tr><th>Slot</th><th>Move</th><th class="num">BP</th><th class="num">PP</th><th class="num">Impacto se sair</th></tr></thead>
       <tbody id="msBody"></tbody>
@@ -305,6 +308,11 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
         <span class="lab">Risco de 1 golpe</span>
         <b id="msRisk">—</b>
         <span class="vs" id="msRiskVs"></span>
+      </div>
+      <div class="big">
+        <span class="lab">Ability</span>
+        <b id="msAbilitySwing">—</b>
+        <span class="vs" id="msAbilityVs"></span>
       </div>
       <div class="timing" id="msTime"></div>
     </div>
@@ -431,6 +439,7 @@ const state = {
   pick: { s: 142, off: OFF[0], def: DEF[0], tempo: TEMPO[0], band: 2 },
   moves: ["body-slam", "surf", "earthquake", "ice-beam"],
   bpHp: 100,
+  ability: "",
   custom: { s: 142, bases: null, band: 2, ability: "" },
 };
 
@@ -699,8 +708,12 @@ function renderMoveset() {
   if (!chosen.length) {
     $("msWin").textContent = "—";
     $("msHp").textContent = "—";
+    $("msRisk").textContent = "—";
+    $("msAbilitySwing").textContent = "—";
     $("msWinVs").textContent = "";
     $("msHpVs").textContent = "";
+    $("msRiskVs").textContent = "";
+    $("msAbilityVs").textContent = "";
     $("msTime").textContent = "";
     const tr = document.createElement("tr");
     const td = cell("Escolhe pelo menos um move.", "empty");
@@ -742,6 +755,20 @@ function renderMoveset() {
   $("msWin").textContent = full.win.toFixed(4);
   $("msHp").textContent = full.hpLeft.toFixed(4);
   $("msRisk").textContent = full.risk.toFixed(4);
+
+  // O swing mede-se nos defensores disputados, nao no mediano: contra o
+  // mediano a vitoria ja e 1.0000 e nenhuma habilidade pode mexer. Amostra
+  // 1 em 7 do pool inteiro, pelo mesmo motivo de custo do painel de baixo.
+  const swing = abilityFor(state.ability, attacker, pool, profile, chosen,
+                           state.cp, CUSTOM_STRIDE);
+  $("msAbilitySwing").textContent = swing
+    ? "+" + swing.swing.toFixed(4)
+    : (state.ability ? "0.0000" : "—");
+  $("msAbilityVs").textContent = !state.ability
+    ? "nenhuma escolhida"
+    : swing
+      ? swing.contested + " matchups disputados"
+      : "nenhum matchup disputado neste checkpoint";
   $("msWinVs").textContent = "tabela (moves aleatórios): " + show(WIN[i]);
   $("msHpVs").textContent = "tabela (moves aleatórios): " + show(HP[i]);
   $("msRiskVs").textContent = "tabela: " + show(RISK[i]);
@@ -927,12 +954,15 @@ function customAttacker(cp) {
  * vitoria: a camada 0 nao tem abilities, e somar tornava os dois numeros
  * incomparaveis.
  */
-function abilityFor(attacker, pool, profile, chosen, cp) {
-  if (!state.custom.ability) return null;
+function abilityFor(ability, attacker, pool, profile, chosen, cp, stride) {
+  if (!ability) return null;
   let total = 0;
   let contested = 0;
-  // O pool que chega aqui ja vem amostrado pelo `customPool`.
-  for (let i = 0; i < pool.rows.length; i++) {
+  // `stride` 1 quando o pool ja vem amostrado (o `customPool`), 7 quando e o
+  // pool inteiro -- coprimo com os 27 perfis, senao percorre sempre os
+  // mesmos (ver `CUSTOM_STRIDE`).
+  const step = stride || 1;
+  for (let i = 0; i < pool.rows.length; i += step) {
     const them = pool.rows[i];
     let best = 0;
     for (const move of chosen) {
@@ -949,7 +979,7 @@ function abilityFor(attacker, pool, profile, chosen, cp) {
     const base = winProbability(me, foe);
     if (base <= 0.02 || base >= 0.98) continue;
     contested++;
-    total += abilityUtilization(state.custom.ability, {
+    total += abilityUtilization(ability, {
       me, them: foe,
       physical: chosen.some(m => PHYSICAL.has(m.type)),
       incomingPhysical: !!them.physical,
@@ -978,7 +1008,8 @@ function renderCustom() {
     const pool = customPool(cp);
     const profile = customProfileFor(cp, attacker, pool);
     const r = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile);
-    const ability = abilityFor(attacker, pool, profile, chosen, cp);
+    const ability = abilityFor(state.custom.ability, attacker, pool, profile,
+                               chosen, cp);
 
     const tr = document.createElement("tr");
     const name = cell(CPS[cp].name);
@@ -1102,6 +1133,11 @@ function init() {
   syncPicker();
   buildSlots();
 
+  fill($("msAbility"), ABILITIES);
+  $("msAbility").onchange = (e) => {
+    state.ability = e.target.value;
+    renderMoveset();
+  };
   fill($("cuSpecies"), names);
   $("cuSpecies").value = String(state.custom.s);
   fill($("cuBand"), DATA.bands.map((b, i) => [i, b]));
