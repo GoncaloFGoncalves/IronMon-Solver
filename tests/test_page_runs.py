@@ -308,3 +308,73 @@ def test_the_two_panels_keep_separate_abilities(script, tmp_path):
     """), tmp_path)
     assert got["moveset"] == "guts"
     assert got["custom"] == ""
+
+
+def test_the_search_box_filters_by_name_and_by_type(script, tmp_path):
+    got = _run(script, textwrap.dedent("""
+        init();
+        const linhas = () => __rows("rankBody");
+        const nomes = () => Array.from(
+          document.getElementById("rankBody").children,
+          tr => tr.children[1].textContent.trim().split(" ")[0]);
+
+        state.bst = 780;             // sem limite, para a procura mandar
+        state.q = "";  renderRank(); const todos = ranked().length;
+        state.q = "snorlax"; renderRank();
+        const porNome = ranked().length;
+        const quaisNome = [...new Set(nomes())];
+        state.q = "ghost"; renderRank();
+        const porTipo = ranked().length;
+        const soGhost = ranked().every(r => r.sp[2].includes("GHOST"));
+        state.q = "lax"; renderRank();
+        const parcial = [...new Set(nomes())];
+        state.q = "SNORLAX"; renderRank();
+        const maiusculas = ranked().length;
+        state.q = "  snorlax  "; renderRank();
+        const espacos = ranked().length;
+        state.q = "zzzz"; renderRank();
+        const nada = ranked().length;
+        const vazio = document.getElementById("rankBody").textContent;
+        console.log(JSON.stringify({
+          todos, porNome, quaisNome, porTipo, soGhost, parcial,
+          maiusculas, espacos, nada, vazio,
+        }));
+    """), tmp_path)
+    # Uma espécie tem 27 perfis, e sem filtros de perfil saem os 27.
+    assert got["porNome"] == 27, got
+    assert got["quaisNome"] == ["snorlax"], got
+    assert got["porNome"] < got["todos"], got
+    # Por tipo: só Ghost, e mais do que uma espécie.
+    assert got["soGhost"] is True, got
+    assert got["porTipo"] > 27, got
+    # Insensível a maiúsculas e a espaço em volta.
+    assert got["maiusculas"] == 27 and got["espacos"] == 27, got
+    # Parcial chega ao mon.
+    assert "snorlax" in got["parcial"], got
+    # Sem resultados, a mensagem diz o que se procurou.
+    assert got["nada"] == 0, got
+    assert "zzzz" in got["vazio"], got
+
+
+def test_the_search_composes_with_the_other_filters(script, tmp_path):
+    got = _run(script, textwrap.dedent("""
+        init();
+        state.bst = 780;
+        state.q = "snorlax";
+        state.off = "physical";
+        renderRank();
+        const comPerfil = ranked();
+        state.bst = 100;               // nenhum mon cabe
+        renderRank();
+        const comBst = ranked().length;
+        console.log(JSON.stringify({
+          n: comPerfil.length,
+          soFisico: comPerfil.every(r => r.prof[0] === "physical"),
+          comBst,
+        }));
+    """), tmp_path)
+    # 27 perfis / 3 valores de ofensivo = 9.
+    assert got["n"] == 9, got
+    assert got["soFisico"] is True, got
+    # O BST continua a cortar mesmo com procura activa.
+    assert got["comBst"] == 0, got

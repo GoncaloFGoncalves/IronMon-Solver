@@ -102,12 +102,14 @@ header.top { padding-block: 24px 16px; }
   font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--fg-faint); font-weight: 600;
 }
-select, input[type="range"] {
+select, input[type="range"], input[type="search"] {
   font: inherit; font-size: 13px; color: var(--fg);
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 5px; padding: 5px 8px; min-width: 0;
 }
 input[type="range"] { padding: 0; width: 150px; accent-color: var(--accent); }
+input[type="search"] { width: 160px; }
+input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 .bstval { font-family: var(--mono); font-size: 12px; color: var(--fg-dim); }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .seg button {
@@ -207,6 +209,11 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
   <nav class="rail" aria-label="Checkpoints"><div class="rail-inner" id="rail"></div></nav>
 
   <div class="controls">
+    <div class="field">
+      <label for="q">Pesquisar</label>
+      <input type="search" id="q" placeholder="nome ou tipo" autocomplete="off"
+             spellcheck="false">
+    </div>
     <div class="field">
       <label for="bst">BST máximo</label>
       <input type="range" id="bst" min="200" max="780" step="5" value="550">
@@ -929,7 +936,7 @@ const show = (v) => (v / SCALE).toFixed(3);
 const $ = (id) => document.getElementById(id);
 
 const state = {
-  cp: 0, bst: 550, band: 2, off: "", def: "", tempo: "",
+  cp: 0, bst: 550, band: 2, off: "", def: "", tempo: "", q: "",
   metric: "auto", limit: 40,
   pick: { s: 142, off: OFF[0], def: DEF[0], tempo: TEMPO[0], band: 2 },
   moves: ["body-slam", "surf", "earthquake", "ice-beam"],
@@ -975,12 +982,22 @@ function buildRail() {
   });
 }
 
+/* Casa a pesquisa com o nome ou com um dos tipos: escrever "water" filtra
+   os Water, escrever "lax" chega ao Snorlax. Sem termo, passa tudo. */
+function matches(sp, needle) {
+  if (!needle) return true;
+  if (sp[1].includes(needle)) return true;
+  return sp[2].some(kind => kind.toLowerCase().includes(needle));
+}
+
 function ranked() {
   const metric = metricNow();
+  const needle = state.q.trim().toLowerCase();
   const out = [];
   for (let s = 0; s < S; s++) {
     const sp = DATA.species[s];
     if (sp[3] > state.bst) continue;
+    if (!matches(sp, needle)) continue;
     for (let p = 0; p < P; p++) {
       const prof = DATA.profiles[p];
       if (state.off && prof[0] !== state.off) continue;
@@ -1030,15 +1047,19 @@ function renderRank() {
   const known = DATA.known[state.cp];
   const chosen = profileIndex(state.pick.off, state.pick.def, state.pick.tempo);
   const nomes = { win: "vitória", hp: "HP", risk: "risco (menos é melhor)" };
+  const procura = state.q.trim();
   $("rankNote").textContent = all.length.toLocaleString("pt-PT")
-    + " variantes · ordenado por " + nomes[metric];
+    + " variantes · ordenado por " + nomes[metric]
+    + (procura ? " · a filtrar por \u201c" + procura + "\u201d" : "");
   document.querySelectorAll("#rank th[data-sort]").forEach(th =>
     th.classList.toggle("sorted", th.dataset.sort === metric));
 
   body.innerHTML = "";
   if (!all.length) {
     const tr = document.createElement("tr");
-    const td = cell("Nenhuma variante passa estes filtros.", "empty");
+    const td = cell(state.q.trim()
+      ? "Nada corresponde a \u201c" + state.q.trim() + "\u201d com estes filtros."
+      : "Nenhuma variante passa estes filtros.", "empty");
     td.colSpan = 8;
     tr.append(td);
     body.append(tr);
@@ -1660,6 +1681,11 @@ function init() {
     renderCustom();
   };
   $("bpHp").oninput = (e) => { state.bpHp = +e.target.value; renderBreak(); };
+  $("q").oninput = (e) => {
+    state.q = e.target.value;
+    state.limit = 40;
+    renderRank();
+  };
   $("bst").oninput = (e) => { state.bst = +e.target.value; state.limit = 40; render(); };
   $("band").onchange = (e) => { state.band = +e.target.value; renderRank(); };
   for (const key of ["off", "def", "tempo"]) {
