@@ -63,7 +63,7 @@ Elite 4, contra 0,010 no Surge.
 | **Dano** | distribuição exacta dos 16 rolls de Gen 3, com cada golpe truncado sozinho. Nada de valores esperados: a média diz "2HKO" onde a probabilidade real é 0.4%. |
 | **Dano recebido** | o adversário tem 4 moves sorteados dos mesmos 194 e escolhe à sorte entre os que matam de um; o excesso é desperdiçado. Daí duas situações distinguíveis, e a troca resolve-se duas vezes. |
 | **Moveset** | não se escolhe, calha. O valor é o esperado do melhor de N moves aleatórios, por estatística de ordem. |
-| **Habilidades** | só as que têm mecânica modelada produzem swing; as outras valem zero em vez de valerem um palpite. |
+| **Habilidades** | **não entram.** A grelha não tem eixo de ability, logo há 27 variantes por espécie e não 27 por ability. Pô-las lá custa ~210 h de cálculo e está planeado, não feito. |
 
 O [CONTEXT.md](CONTEXT.md) tem a especificação completa, as decisões tomadas e os bugs que
 apareceram pelo caminho. O [GRUPOS.md](GRUPOS.md) tem a composição dos grupos de moves e

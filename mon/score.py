@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from mon.abilities import MonContext, utilization
 from mon.battle import Combatant
 from mon.incoming import incoming_profile, lethal_cap
 from mon.orderstat import expected_best
@@ -39,7 +38,7 @@ class Cell:
 
 
 def score_variant(attacker: Variant, moves, pool: DefenderPool,
-                  known: int = SLOTS, ability: str = "",
+                  known: int = SLOTS,
                   upsides=None, table=None, threat_moves=None) -> Cell:
     """A celula: esta variante, com N moves aleatorios deste pool de moves.
 
@@ -47,6 +46,11 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     sempre o do jogo e nao o meu: o que eu sei nao muda o que ele pode ter.
     Na camada 0 os dois coincidem, mas numa consulta de moveset concreto eu
     passo 4 moves e ele continua a sortear dos 194 -- daqui o parametro.
+
+    **A celula nao conta abilities.** O eixo nao esta na grelha e o atalho
+    que aqui estava -- medir o swing contra o defensor mediano -- dava zero
+    para tres das quatro habilidades modeladas, porque contra o mediano a
+    vitoria ja esta saturada. Ver `mon/abilities.py` e CONTEXT.md 5.
     """
     threat_moves = moves if threat_moves is None else threat_moves
     table = ko_table() if table is None else table
@@ -65,7 +69,7 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     win, hp_left = expected_best(wins, known, companion=hps)
     cell = Cell(float(win.mean()), float(hp_left.mean()) / attacker.hp, known,
                 float(share.mean()))
-    return _with_ability(cell, attacker, moves, pool, safe, damage, ability)
+    return cell
 
 
 def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
@@ -153,25 +157,3 @@ def _with_upside(wins, attacker, moves, pool, incoming, upsides):
                  - upside_value(me, them, Upside(), move.is_physical))
         out[index] = np.clip(out[index] + swing, 0.0, 1.0)
     return out
-
-
-def _with_ability(cell: Cell, attacker: Variant, moves, pool: DefenderPool,
-                  incoming, damage, ability: str) -> Cell:
-    """Swing medido contra o defensor mediano do pool.
-
-    Fazer 10 422 chamadas escalares por celula custava mais que a celula
-    toda; o swing exato por defensor sai do `abilities.py` numa consulta.
-    """
-    if not ability:
-        return cell
-    middle = _median(incoming)
-    me = Combatant(damage=float(damage.max()), hp=attacker.hp,
-                   speed=attacker.speed)
-    them = Combatant(damage=float(incoming[middle]), hp=float(pool.hp[middle]),
-                     speed=float(pool.speed[middle]))
-    swing = utilization(ability, MonContext(
-        me=me, them=them,
-        physical=any(move.is_physical for move in moves),
-        incoming_physical=bool(pool.physical[middle])))
-    return Cell(max(0.0, min(1.0, cell.win + swing)), cell.hp_left,
-                cell.known, cell.risk)

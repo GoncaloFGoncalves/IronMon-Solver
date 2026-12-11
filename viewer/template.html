@@ -291,11 +291,8 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
 
   <section class="panel moveset">
     <h2>Moveset concreto <span id="msWhere"></span></h2>
-    <p class="note">A tabela acima assume moves aleatórios. Aqui escolhes os quatro e a ability, e o cálculo corre na hora contra os mesmos 10 422 adversários. O swing da ability é medido só nos matchups <strong>disputados</strong> — contra o adversário mediano a vitória já é 1.000 e nenhuma habilidade pode mexer — e é descontado pelo tamanho da fila sem cura daquele checkpoint: no Elite 4 são 30 mons, e o burn do Guts mata antes do fim.</p>
+    <p class="note">A tabela acima assume moves aleatórios. Aqui escolhes os quatro e o cálculo corre na hora, contra os mesmos 10 422 adversários. Troca um slot e vê os três números mexerem. <strong>Abilities não entram</strong> — nem aqui nem na tabela; ver o rodapé.</p>
     <div class="slots" id="slots"></div>
-    <div class="pick">
-      <div class="field"><label for="msAbility">Ability</label><select id="msAbility"></select></div>
-    </div>
     <div class="scroll"><table>
       <thead><tr><th>Slot</th><th>Move</th><th class="num">BP</th><th class="num">PP</th><th class="num">Impacto se sair</th></tr></thead>
       <tbody id="msBody"></tbody>
@@ -316,23 +313,17 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
         <b id="msRisk">—</b>
         <span class="vs" id="msRiskVs"></span>
       </div>
-      <div class="big">
-        <span class="lab">Ability</span>
-        <b id="msAbilitySwing">—</b>
-        <span class="vs" id="msAbilityVs"></span>
-      </div>
       <div class="timing" id="msTime"></div>
     </div>
   </section>
 
   <section class="panel custom">
     <h2>Testar um mon <span id="cuWhere"></span></h2>
-    <p class="note">O randomizer não dá 27 distribuições — dá uma qualquer que preserva o BST. Aqui distribui-o tu pelos seis stats e vê a run inteira. Os botões carregam perfis da grelha como ponto de partida.</p>
+    <p class="note">O randomizer não dá 27 distribuições — dá uma qualquer que preserva o BST. Aqui distribui-o tu pelos seis stats e vê a run inteira. Os botões carregam perfis da grelha como ponto de partida. <strong>Abilities não entram</strong>; ver o rodapé.</p>
     <div class="pick">
       <div class="row">
         <div class="field"><label for="cuSpecies">Espécie</label><select id="cuSpecies"></select></div>
         <div class="field"><label for="cuBand">IV</label><select id="cuBand"></select></div>
-        <div class="field"><label for="cuAbility">Ability</label><select id="cuAbility"></select></div>
       </div>
     </div>
     <div class="budget" id="cuBudget"></div>
@@ -349,7 +340,7 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
       <button type="button" data-preset="fast">rápido</button>
     </div>
     <div class="scroll"><table>
-      <thead><tr><th>Checkpoint</th><th class="num">Nível</th><th class="num">Vitória</th><th class="num">HP</th><th class="num">Risco</th><th class="num">Mons</th><th class="num">Ability</th></tr></thead>
+      <thead><tr><th>Checkpoint</th><th class="num">Nível</th><th class="num">Vitória</th><th class="num">HP</th><th class="num">Risco</th><th class="num">Mons</th></tr></thead>
       <tbody id="cuBody"></tbody>
     </table></div>
     <div class="timing" id="cuTime"></div>
@@ -385,6 +376,7 @@ footer code { font-family: var(--mono); font-size: 11px; color: var(--fg-faint);
     <p>Com vantagem de nível a vitória satura: na Erika quase tudo dá 1.000 e só o HP ordena. Por isso <b>Automático</b> ordena por vitória no Brock e no Elite 4, os dois checkpoints onde se perde, e por HP nos outros sete.</p>
     <p>O limite de BST por omissão é 550: acima disso o mon não pode ser teu, só adversário. Carrega numa linha do ranking para a abrir no painel do lado.</p>
     <p><b>Risco</b> é a quota de sorteios em que o adversário tem, nos seus 4 slots, um move que te mata de um golpe. É o número que o HP não vê: o HP é condicional a ganhares, por isso <i>sobe</i> quando o risco passa a ser binário — as vitórias que te restam são as folgadas.</p>
+    <p><b>Abilities não entram em nada desta página.</b> A grelha é (checkpoint, espécie, banda de IV, perfil) e não tem eixo de ability — logo há 27 variantes por espécie, não 27 por ability. Pô-las lá a sério custa ~210 h de cálculo e está planeado, não feito. Até lá, um mon vale aqui o que vale sem a habilidade dele.</p>
     <p>Gerado de <code>data/camada0</code>, 180 partições.</p>
   </footer>
 </div>
@@ -446,8 +438,7 @@ const state = {
   pick: { s: 142, off: OFF[0], def: DEF[0], tempo: TEMPO[0], band: 2 },
   moves: ["body-slam", "surf", "earthquake", "ice-beam"],
   bpHp: 100,
-  ability: "",
-  custom: { s: 142, bases: null, band: 2, ability: "" },
+  custom: { s: 142, bases: null, band: 2 },
 };
 
 // O atacante de referencia por checkpoint: percentil 50 do Atk/SpA do pool ao
@@ -730,11 +721,9 @@ function renderMoveset() {
     $("msWin").textContent = "—";
     $("msHp").textContent = "—";
     $("msRisk").textContent = "—";
-    $("msAbilitySwing").textContent = "—";
     $("msWinVs").textContent = "";
     $("msHpVs").textContent = "";
     $("msRiskVs").textContent = "";
-    $("msAbilityVs").textContent = "";
     $("msTime").textContent = "";
     const tr = document.createElement("tr");
     const td = cell("Escolhe pelo menos um move.", "empty");
@@ -776,20 +765,6 @@ function renderMoveset() {
   $("msWin").textContent = full.win.toFixed(4);
   $("msHp").textContent = full.hpLeft.toFixed(4);
   $("msRisk").textContent = full.risk.toFixed(4);
-
-  // O swing mede-se nos defensores disputados, nao no mediano: contra o
-  // mediano a vitoria ja e 1.0000 e nenhuma habilidade pode mexer. Amostra
-  // 1 em 7 do pool inteiro, pelo mesmo motivo de custo do painel de baixo.
-  const swing = abilityFor(state.ability, attacker, pool, profile, chosen,
-                           state.cp, CUSTOM_STRIDE);
-  $("msAbilitySwing").textContent = swing
-    ? "+" + swing.swing.toFixed(4)
-    : (state.ability ? "0.0000" : "—");
-  $("msAbilityVs").textContent = !state.ability
-    ? "nenhuma escolhida"
-    : swing
-      ? swing.contested + " matchups disputados"
-      : "nenhum matchup disputado neste checkpoint";
   $("msWinVs").textContent = "tabela (moves aleatórios): " + show(WIN[i]);
   $("msHpVs").textContent = "tabela (moves aleatórios): " + show(HP[i]);
   $("msRiskVs").textContent = "tabela: " + show(RISK[i]);
@@ -829,10 +804,6 @@ function renderWorst(attacker, chosen, pool, profile) {
 
 const STAT_NAMES = ["HP", "Atk", "Def", "SpA", "SpD", "Spe"];
 const STAT_FLOOR = 1;
-// As quatro habilidades com mecanica modelada, mais a ausencia. As outras 69
-// valem zero no modelo em vez de valerem um palpite (GRUPOS.md D).
-const ABILITIES = [["", "nenhuma"], ["guts", "guts"], ["truant", "truant"],
-                   ["intimidate", "intimidate"], ["rock-head", "rock-head"]];
 const PRESET_PROFILE = {
   hybrid: ["hybrid", "hybrid", "hybrid"],
   physical: ["physical", "def_tank", "hybrid"],
@@ -960,56 +931,6 @@ function customAttacker(cp) {
   return Object.assign({}, stats, { level, types: sp[2] });
 }
 
-/* O swing da ability, medido nos defensores **disputados**.
- *
- * O kernel mede-o contra o defensor mediano (score._with_ability) porque
- * fazer 10 422 chamadas escalares por celula custava mais que a celula. Numa
- * consulta nao ha essa restricao, e e bom que nao haja: contra o mediano o
- * `win_probability` ja e 1.0000 em todos os nove checkpoints, e contra
- * certeza absoluta nenhuma habilidade pode mexer -- a coluna dava zero
- * sempre.
- *
- * Nos disputados (0.02 < win < 0.98) o Guts vale +0.37 no Brock e +0.41 no
- * Elite 4, e exactamente zero nos cinco checkpoints do meio, onde nenhum
- * combate esta perto o suficiente. Fica numa coluna sua e nao somado a
- * vitoria: a camada 0 nao tem abilities, e somar tornava os dois numeros
- * incomparaveis.
- */
-function abilityFor(ability, attacker, pool, profile, chosen, cp, stride) {
-  if (!ability) return null;
-  let total = 0;
-  let contested = 0;
-  // `stride` 1 quando o pool ja vem amostrado (o `customPool`), 7 quando e o
-  // pool inteiro -- coprimo com os 27 perfis, senao percorre sempre os
-  // mesmos (ver `CUSTOM_STRIDE`).
-  const step = stride || 1;
-  for (let i = 0; i < pool.rows.length; i += step) {
-    const them = pool.rows[i];
-    let best = 0;
-    for (const move of chosen) {
-      const physical = PHYSICAL.has(move.type);
-      const d = damageBeforeRoll(attacker.level, move.power,
-        physical ? attacker.attack : attacker.specialAttack,
-        physical ? them.defense : them.specialDefense,
-        attacker.types.includes(move.type),
-        pool.effectiveness(move.type, them.types));
-      if (d > best) best = d;
-    }
-    const me = { damage: best, hp: attacker.hp, speed: attacker.speed };
-    const foe = { damage: profile.safe[i], hp: them.hp, speed: them.speed };
-    const base = winProbability(me, foe);
-    if (base <= 0.02 || base >= 0.98) continue;
-    contested++;
-    total += abilityUtilization(ability, {
-      me, them: foe,
-      physical: chosen.some(m => PHYSICAL.has(m.type)),
-      incomingPhysical: !!them.physical,
-      recoil: false,
-    }, MONS[cp]);
-  }
-  return contested ? { swing: total / contested, contested } : null;
-}
-
 function renderCustom() {
   const sp = DATA.species[state.custom.s];
   const chosen = state.moves.map(n => MOVE_BY_NAME.get(n)).filter(Boolean);
@@ -1029,8 +950,6 @@ function renderCustom() {
     const pool = customPool(cp);
     const profile = customProfileFor(cp, attacker, pool);
     const r = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile);
-    const ability = abilityFor(state.custom.ability, attacker, pool, profile,
-                               chosen, cp);
 
     const tr = document.createElement("tr");
     const name = cell(CPS[cp].name);
@@ -1048,8 +967,7 @@ function renderCustom() {
     const risk = cell(undefined, "num");
     risk.append(pill(Math.round(r.risk * SCALE), "risk"));
     tr.append(name, cell(CPS[cp].level + " vs " + CPS[cp].opponent, "num"),
-              win, hp, risk, cell(MONS[cp], "num"),
-              cell(ability ? "+" + ability.swing.toFixed(4) : "—", "num"));
+              win, hp, risk, cell(MONS[cp], "num"));
     body.append(tr);
   }
   $("cuTime").textContent = Math.round(performance.now() - started)
@@ -1154,16 +1072,10 @@ function init() {
   syncPicker();
   buildSlots();
 
-  fill($("msAbility"), ABILITIES);
-  $("msAbility").onchange = (e) => {
-    state.ability = e.target.value;
-    renderMoveset();
-  };
   fill($("cuSpecies"), names);
   $("cuSpecies").value = String(state.custom.s);
   fill($("cuBand"), DATA.bands.map((b, i) => [i, b]));
   $("cuBand").value = String(state.custom.band);
-  fill($("cuAbility"), ABILITIES);
   buildSliders();
   $("cuSpecies").onchange = (e) => {
     state.custom.s = +e.target.value;
@@ -1172,7 +1084,6 @@ function init() {
     markStale();
   };
   $("cuBand").onchange = (e) => { state.custom.band = +e.target.value; markStale(); };
-  $("cuAbility").onchange = (e) => { state.custom.ability = e.target.value; markStale(); };
   $("cuPresets").onclick = (e) => {
     const button = e.target.closest("button[data-preset]");
     if (!button) return;

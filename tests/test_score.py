@@ -56,13 +56,6 @@ def test_knowing_one_move_is_the_pool_average():
     assert abs(um - sum(cada) / len(cada)) < 1e-9
 
 
-def test_a_dead_ability_drags_the_cell_down():
-    atacante = variants(SNORLAX, 50, 31)[0]
-    alvos = defensores()
-    assert (score_variant(atacante, POOL, alvos, ability="truant").win
-            < score_variant(atacante, POOL, alvos).win)
-
-
 def test_a_secondary_effect_lifts_the_move_that_has_it():
     atacante = variants(SNORLAX, 50, 31)[0]
     alvos = defensores()

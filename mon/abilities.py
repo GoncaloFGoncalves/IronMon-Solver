@@ -1,4 +1,29 @@
-"""Aproveitamento das habilidades: swing na batalha, nao valor de familia.
+"""PARQUEADO -- nada no produto chama este modulo.
+
+As abilities sairam da pagina e do kernel em [este commit]. O modelo fica
+aqui porque esta testado e e a especificacao do trabalho que falta, nao
+porque corra: o `score_variant` ja nao aceita `ability=`, e nem a tabela nem
+o visualizador mostram habilidades.
+
+**Porque saiu.** O eixo nao estava na grelha -- a chave e
+(checkpoint, especie, banda, perfil) -- logo ha 27 variantes por especie e
+nao 27 por ability. O atalho que o kernel usava, medir o swing contra o
+defensor **mediano**, dava zero para tres das quatro habilidades modeladas,
+porque contra o mediano a vitoria ja esta saturada:
+
+    blissey, brock, physical/def_tank/fast
+      nenhuma 0.9039   guts 0.9039   intimidate 0.9039   rock-head 0.9039
+      truant  0.7789   <- o unico que mexia
+
+Mostrar quatro valores de que tres sao bit a bit iguais e pior que nao
+mostrar nada.
+
+**O que falta.** Medir o swing nos defensores **disputados** (0.02 < win <
+0.98), que e onde a habilidade pesa: +0.0398 no Brock contra +0.0001 no
+Elite 4 para o Guts. Isso custa ~210 h de recomputacao e poe a grelha em
+1.4 milhoes de celulas. Ver CONTEXT.md 5.
+
+Aproveitamento das habilidades: swing na batalha, nao valor de familia.
 
 A habilidade entra depois do moveset (CONTEXT.md 3.5b): o mesmo Guts e
 decisivo num mon fisico e nulo num special. Logo o valor nao e uma constante

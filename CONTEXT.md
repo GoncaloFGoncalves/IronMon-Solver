@@ -178,7 +178,7 @@ mon/
 viewer/
   template.html a pagina                                     ranking + lookup + ao vivo
   engine.js     port do kernel para JS                       movesets concretos, <20 ms
-tests/          303 testes, todos verdes
+tests/          304 testes, todos verdes
 ```
 
 Notas:
@@ -1447,6 +1447,57 @@ de 0,2298 a **0,2307** (`1 - C(166,4)/C(193,4) = 0,4555`), e os números do
 Shedinja de 156/194 a **155/193** e de 72/194 a **71/193**.
 
 
+## 4d. As abilities saíram do produto
+
+**Observação que as tirou:** "como é que só existem 27 blisseys? Era suposto
+existir 27 blisseys para cada ability". Está certa — a chave da grelha é
+`(checkpoint, espécie, banda, perfil)` e não tem eixo de ability.
+
+Mas o eixo, como o kernel media abilities, seria quase todo degenerado. O
+`_with_ability` descontava o swing contra o defensor **mediano**, e contra o
+mediano a vitória já está saturada:
+
+```
+blissey, brock, physical/def_tank/fast
+  nenhuma      0,9039
+  guts         0,9039    <- bit a bit igual
+  intimidate   0,9039    <- bit a bit igual
+  rock-head    0,9039    <- bit a bit igual
+  truant       0,7789    <- o único que mexia
+```
+
+Um eixo de 5 valores com **2 valores distintos**, a 363 h. E um corolário: o
+`_with_ability` era **código morto** — o `_compute` chamava o `score_variant`
+sem `ability`, logo nunca corria, e se corresse dava zero em três casos de
+quatro.
+
+**Medido como deve ser**, nos defensores disputados (0,02 < win < 0,98), o
+sinal existe e é pequeno:
+
+| | mediano (o do kernel) | disputados |
+|---|---|---|
+| custo por variante | 472 ms | 57 ms |
+| swing do Guts, Blissey no Brock | **0,0000** | **+0,0398** |
+
+E depende muito do checkpoint: +0,036 no Brock, +0,0001 no Elite 4, porque lá
+a fila de 30 mons mata o Guts antes de ele servir (§3.9c).
+
+**Decisão: sai do produto agora, volta com o cálculo.** Mostrar quatro
+valores de que três são iguais é pior do que não mostrar nada. Removidos: o
+parâmetro `ability=` do `score_variant`, o `_with_ability`, o bloco de
+habilidades do `engine.js`, os dois selectores e as colunas da página. O
+rodapé passou a dizer que abilities não entram, em vez de a lacuna ser
+silenciosa.
+
+O `mon/abilities.py` **fica**, parqueado e marcado como tal: está testado e é
+a especificação do que falta, não código a correr.
+
+**O que isto desbloqueia depois**, e é a razão de valer as 210 h: comparar a
+*melhor versão* de um mon com a base — quanto valeria um Swampert com uma
+habilidade que o jogo não lhe dá. É uma pergunta de upper bound, e precisa do
+eixo.
+
+
 ## 5. Próximos passos
 
 Nada aqui bloqueia o que está publicado: a camada 0 está calculada e a página serve-a. São os
@@ -1457,10 +1508,13 @@ pontos onde o modelo pode ficar melhor, e os sítios onde assumi um valor em vez
 1. **As chances de efeito do `move_meta` são modernas** e não há `move_changelog` para elas, logo
    não há como as reverter para Gen 3 a partir dos dados. Ficam por verificar. Quinta instância
    da armadilha.
-2. **A contagem do Elite 4** (`gauntlet.ELITE_FOUR_MONS = 30`) é a única que não
+2. **O eixo das abilities** (~210 h): medir o swing nos defensores disputados em vez do
+   mediano, e pôr a ability na chave da grelha — 1,4 milhões de células. É o que permite
+   perguntar quanto valeria a melhor versão de um mon contra a base (§4d).
+3. **A contagem do Elite 4** (`gauntlet.ELITE_FOUR_MONS = 30`) é a única que não
    sai do mapa — 5 treinadores × 6 mons, dado e não derivado. É de lá que sai o
    relógio do status no checkpoint que mais importa (§3.9c).
-3. **Verificação em jogo das contagens do `dungeons.py`** — os embates obrigatórios fora dos
+4. **Verificação em jogo das contagens do `dungeons.py`** — os embates obrigatórios fora dos
    ginásios são estimativa de FRLG, não dados medidos, e é deles que sai o número de mons de
    cada secção (§3.5c). Dentro dos ginásios já não há estimativa: contam todos, por regra.
 3. **Atacante de referência** para o teste de glass cannon (§3.8): nível e stats. Não bloqueia o

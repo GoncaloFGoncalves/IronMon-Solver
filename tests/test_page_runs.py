@@ -221,33 +221,6 @@ def test_the_presets_land_on_the_grid_profiles(script, tmp_path):
     assert sum(got["bulky"]) == 540 and got["bulky"][0] > got["bulky"][5]
 
 
-def test_the_ability_column_only_fills_when_one_is_chosen(script, tmp_path):
-    got = _run(script, textwrap.dedent("""
-        init();
-        renderCustom();
-        // A coluna da ability e a ultima; antes dela esta a dos mons.
-        const linha = (cp) => document.getElementById("cuBody").children[cp];
-        const ability = (cp) => linha(cp).children[6].textContent;
-        const mons = (cp) => linha(cp).children[5].textContent;
-        const sem = ability(0);
-        state.custom.ability = "guts";
-        renderCustom();
-        console.log(JSON.stringify({
-          sem, brock: ability(0), elite: ability(8),
-          monsBrock: mons(0), monsElite: mons(8),
-        }));
-    """), tmp_path)
-    assert got["sem"] == "\u2014", got
-    # O rel\u00f3gio do status \u00e9 por checkpoint: 7 mons no Brock, 30 no Elite 4.
-    # 30 mons s\u00e3o ~90 turnos de burn, logo ali o Guts n\u00e3o vale nada.
-    assert got["monsBrock"] == "7" and got["monsElite"] == "30", got
-    brock = float(got["brock"][1:])
-    elite = 0.0 if got["elite"] == "\u2014" else float(got["elite"][1:])
-    assert brock > 0.01, got
-    assert elite < 0.001, got
-    assert brock / max(elite, 1e-12) > 50, got
-
-
 def test_the_sampling_stride_is_coprime_with_the_profile_count(script, tmp_path):
     # O pool esta ordenado por especie x perfil, com 27 perfis. Um passo que
     # divida 27 apanha sempre os mesmos perfis de cada especie: com passo 3 o
@@ -270,44 +243,6 @@ def test_the_sampling_stride_is_coprime_with_the_profile_count(script, tmp_path)
     assert got["distintos"] == 27, got
     import math
     assert math.gcd(got["stride"], got["perfis"]) == 1, got
-
-
-def test_the_moveset_panel_has_an_ability_selector(script, tmp_path):
-    # Faltava: a ability so existia no painel de testar um mon.
-    got = _run(script, textwrap.dedent("""
-        init();
-        const sem = document.getElementById("msAbilitySwing").textContent;
-        const semNota = document.getElementById("msAbilityVs").textContent;
-        state.ability = "guts";
-        renderMoveset();
-        const com = document.getElementById("msAbilitySwing").textContent;
-        const comNota = document.getElementById("msAbilityVs").textContent;
-        console.log(JSON.stringify({
-          opcoes: ABILITIES.length, sem, semNota, com, comNota,
-        }));
-    """), tmp_path)
-    # As quatro habilidades com mecanica modelada, mais a ausencia.
-    assert got["opcoes"] == 5, got
-    assert got["sem"] == "\u2014", got
-    assert "nenhuma" in got["semNota"], got
-    # Com uma escolhida o numero deixa de ser o travessao e a nota diz
-    # quantos matchups estavam disputados -- ou que nao havia nenhum.
-    assert got["com"] != "\u2014", got
-    assert "disputado" in got["comNota"], got
-
-
-def test_the_two_panels_keep_separate_abilities(script, tmp_path):
-    # Sao mons diferentes: o painel do moveset usa o `state.pick`, o de baixo
-    # tem a sua propria especie. Partilhar o campo obrigava a sincronizar.
-    got = _run(script, textwrap.dedent("""
-        init();
-        state.ability = "guts";
-        console.log(JSON.stringify({
-          moveset: state.ability, custom: state.custom.ability,
-        }));
-    """), tmp_path)
-    assert got["moveset"] == "guts"
-    assert got["custom"] == ""
 
 
 def test_the_search_box_filters_by_name_and_by_type(script, tmp_path):
