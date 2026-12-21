@@ -139,6 +139,19 @@ export function meanHit(baseDamage) {
   return total / ROLLS.length;
 }
 
+/* ---- as habilidades DELE, do lado do que eu lhe faco ---- */
+
+/* Randomizadas e uniformes sobre as 73 nao banidas, logo 1/73 cada. So seis
+   contam, e dividem-se em anular um tipo (o meu move faz zero, e com dano
+   zero a troca perde-se sempre: um factor exacto) e cortar a metade (precisa
+   da troca outra vez). Ver mon/foe.py. */
+const FOE_ABILITIES = 73;
+const FOE_NULLIFIED = new Set(["GROUND", "ELECTRIC", "WATER", "FIRE"]);
+const FOE_HALVED = new Set(["FIRE", "ICE"]);
+
+const nullifyChance = (kind) => FOE_NULLIFIED.has(kind) ? 1 / FOE_ABILITIES : 0;
+const halveChance = (kind) => FOE_HALVED.has(kind) ? 1 / FOE_ABILITIES : 0;
+
 /* ---- a troca ---- */
 
 /* (P(ganhar), E[HP restante | ganhar]) para um defensor. `first` é a
@@ -289,8 +302,20 @@ export function scoreMoveset(attacker, moves, pool, physicalTypes, threatMoves,
       // ou nao tirou -- e pesa-se pela quota letal.
       const [winA, hpA] = trade(damage, attacker.hp, cap, them.hp, first);
       const [winB, hpB] = trade(damage, attacker.hp, safe[i], them.hp, first);
-      const win = share[i] * winA + (1 - share[i]) * winB;
-      const hpLeft = share[i] * hpA + (1 - share[i]) * hpB;
+      let win = share[i] * winA + (1 - share[i]) * winB;
+      let hpLeft = share[i] * hpA + (1 - share[i]) * hpB;
+      const dead = nullifyChance(move.type);
+      if (dead) { win *= 1 - dead; hpLeft *= 1 - dead; }
+      const soft = halveChance(move.type);
+      if (soft) {
+        const half = Math.floor(damage / 2);
+        const [hA, lA] = trade(half, attacker.hp, cap, them.hp, first);
+        const [hB, lB] = trade(half, attacker.hp, safe[i], them.hp, first);
+        const halfWin = share[i] * hA + (1 - share[i]) * hB;
+        const halfHp = share[i] * lA + (1 - share[i]) * lB;
+        win = win * (1 - soft) + halfWin * soft;
+        hpLeft = hpLeft * (1 - soft) + halfHp * soft;
+      }
       // Empate na vitoria fica com o ultimo move da lista, que e o que o
       // argsort estavel do numpy faz do lado do Python. Divergir aqui dava
       // 10 pp de diferenca no HP quando varios moves ganham sempre.
@@ -375,10 +400,21 @@ export function worstMatchups(attacker, moves, pool, physicalTypes, threatMoves,
       if (damage > dealt) dealt = damage;
       const [winA, hpA] = trade(damage, attacker.hp, cap, them.hp, first);
       const [winB, hpB] = trade(damage, attacker.hp, safe[i], them.hp, first);
-      const win = share[i] * winA + (1 - share[i]) * winB;
+      let win = share[i] * winA + (1 - share[i]) * winB;
+      let hp = share[i] * hpA + (1 - share[i]) * hpB;
+      const dead = nullifyChance(move.type);
+      if (dead) { win *= 1 - dead; hp *= 1 - dead; }
+      const soft = halveChance(move.type);
+      if (soft) {
+        const half = Math.floor(damage / 2);
+        const [hA, lA] = trade(half, attacker.hp, cap, them.hp, first);
+        const [hB, lB] = trade(half, attacker.hp, safe[i], them.hp, first);
+        win = win * (1 - soft) + (share[i] * hA + (1 - share[i]) * hB) * soft;
+        hp = hp * (1 - soft) + (share[i] * lA + (1 - share[i]) * lB) * soft;
+      }
       if (win >= bestWin) {
         bestWin = win;
-        bestHp = share[i] * hpA + (1 - share[i]) * hpB;
+        bestHp = hp;
       }
     }
     out.push({ index: i, win: bestWin, hpLeft: bestHp / attacker.hp,

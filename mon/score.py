@@ -19,6 +19,7 @@ import numpy as np
 
 from mon.abilities import contested_swing
 from mon.battle import Combatant
+from mon.foe import halve_chance, nullify_chance
 from mon.incoming import incoming_profile, lethal_cap
 from mon.orderstat import expected_best
 from mon.pool import DefenderPool
@@ -81,7 +82,8 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
 def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
           threat_moves=None):
     """`(wins, hps, damage, safe, share)` -- os tres primeiros em
-    (move, defensor), ja pesados pelos dois cenarios de 4b.
+    (move, defensor), ja pesados pelos dois cenarios de 4b e pelas
+    habilidades do adversario (`mon/foe.py`).
 
     E o nucleo partilhado pelo kernel e pelo `matchups.py`: dois caminhos a
     calcular a mesma coisa de maneiras diferentes ja custaram dois bugs a
@@ -102,6 +104,24 @@ def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
         for index in range(len(moves)):
             won, left = trade(damage[index], attacker.hp, incoming,
                               pool.hp, first, table, curves=curves)
+            # As habilidades DELE, do lado do que eu lhe faco. Sao 1/73 cada
+            # e so seis contam (mon/foe.py).
+            kind = moves[index].type
+            dead = nullify_chance(kind)
+            if dead:
+                # Com dano zero a troca perde-se sempre, logo o cenario vale
+                # exactamente zero e o efeito e um factor. Exacto, de graca.
+                won = won * (1.0 - dead)
+                left = left * (1.0 - dead)
+            soft = halve_chance(kind)
+            if soft:
+                # A Thick Fat corta a metade, nao anula: precisa da troca
+                # outra vez, com metade do dano.
+                half_won, half_left = trade(damage[index] // 2, attacker.hp,
+                                            incoming, pool.hp, first, table,
+                                            curves=curves)
+                won = won * (1.0 - soft) + half_won * soft
+                left = left * (1.0 - soft) + half_left * soft
             wins[index] += weight * won
             hps[index] += weight * left
     return wins, hps, damage, safe, share

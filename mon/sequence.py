@@ -19,6 +19,8 @@ turno a turno.
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
+from mon.stages import MAX_STAGE, at_stage
+
 BUCKETS = 20          # grelha de HP: 5% do maximo
 ROLLS = range(85, 101)
 MAX_TURNS = 50        # uma troca que nao resolve ate aqui esta perdida
@@ -160,22 +162,46 @@ def _turno(me, them, meu, dele, eu_primeiro):
     return ramos
 
 
-def run_section(me: Fighter, opponents, state: State = None) -> Outcome:
+def run_section(me: Fighter, opponents, state: State = None,
+                intimidate: float = 0.0) -> Outcome:
     """Uma secao de dungeon: os oponentes em fila, o estado a atravessa-los.
 
     Sem cura e sem recarga de PP entre embates -- e isso que faz a secao ser
     mais que a soma das trocas.
+
+    `intimidate` e a probabilidade de **cada** adversario da fila ter a
+    habilidade (1/73 com as habilidades randomizadas). Baixa o meu Atk um
+    stage ao entrar, e numa run de um mon nunca se troca, logo os stages
+    **acumulam** ate ao fim do treinador -- ao sexto o Atk esta a 1/4
+    (`mon/stages.py`).
+
+    Os stages sao estado interno: viajam na distribuicao ao lado do `State`
+    e sao marginalizados no fim, para quem chama continuar a ver
+    `State -> probabilidade` e nao uma dimensao nova.
     """
+    if not 0.0 <= intimidate <= 1.0:
+        raise ValueError("intimidate e uma probabilidade, veio %r" % intimidate)
     if state is None:
         state = State(hp=me.hp, pp=me.pp)
-    dist = {state: 1.0}
+    # A chave e (estado, stages acumulados).
+    dist = {(state, 0): 1.0}
     for them in opponents:
         seguinte = {}
-        for estado, prob in dist.items():
-            out = resolve(me, them, estado)
-            for novo, p in out.states.items():
-                seguinte[novo] = seguinte.get(novo, 0.0) + prob * p
+        for (estado, stages), prob in dist.items():
+            ramos = (((stages, 1.0),) if not intimidate
+                     else ((stages, 1.0 - intimidate),
+                           (min(stages + 1, MAX_STAGE), intimidate)))
+            for novos, peso in ramos:
+                if not peso:
+                    continue
+                out = resolve(at_stage(me, novos), them, estado)
+                for novo, p in out.states.items():
+                    chave = (novo, novos)
+                    seguinte[chave] = seguinte.get(chave, 0.0) + prob * peso * p
         dist = seguinte
         if not dist:
             break
-    return Outcome(sum(dist.values()), dist)
+    marginal: dict = {}
+    for (estado, _), prob in dist.items():
+        marginal[estado] = marginal.get(estado, 0.0) + prob
+    return Outcome(sum(marginal.values()), marginal)
