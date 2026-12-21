@@ -172,6 +172,8 @@ mon/
   matchups.py   worst_matchups(...) -> [Matchup]              o ranking por defensor
   gauntlet.py   gauntlet(checkpoint, trainers) -> [int]       a sala inteira antes do lider
   stall.py      resolve(Wall) -> Stall                       a parede: resolve-se a PP
+  foe.py        nullify_chance(tipo) -> float                 as habilidades DELE, na tabela
+  stages.py     at_stage(fighter, n) -> Fighter               stat stages: so o Atk, so o Intimidate
   run.py        python -m mon.run                            a camada 0, retomavel
   export.py     build_payload(...) -> 1.5 MB                 empacota a camada 0
   viewer.py     python -m mon.viewer                         constroi docs/index.html
@@ -786,6 +788,75 @@ incluía o Struggle (§4c), e não têm os campos `swing`/`contested`. Como fati
 `none` estão certos — sem habilidade não há swing — mas ficam ≤0,0003
 desalinhados das novas. Quem quiser a tabela toda coerente não migra e
 recomputa as cinco.
+
+---
+
+### 3.5e As habilidades do adversário
+
+São randomizadas e uniformes sobre as 73 não banidas: **1/73 cada**. Do que
+me interessa contam seis, e vão a dois sítios diferentes porque uma delas
+atravessa embates e as outras não.
+
+**Na tabela — `mon/foe.py`.** Por defensor, não atravessam nada:
+
+| | efeito |
+|---|---|
+| Levitate, Volt Absorb, Water Absorb, Flash Fire | anulam um tipo |
+| Thick Fat | corta FIRE e ICE a metade |
+
+A anulação é **exacta e de graça**: com dano zero a troca perde-se sempre,
+logo o cenário vale zero e o efeito na vitória daquele move é um factor,
+`× (1 − 1/73)`. A Thick Fat precisa da troca resolvida duas vezes, porque
+meia dose não é dose nenhuma.
+
+Efeito medido na célula: **−0,0001 a −0,0017**, sempre negativo.
+
+Ficam de fora de propósito: **Wonder Guard** (só Shedinja, §3.6h), **Sturdy**
+(só moves de OHKO, que não estão no pool) e **Marvel Scale** (precisa de
+status no próprio, que o modelo não acompanha).
+
+**No motor de estados — `mon/stages.py` + `sequence.py`.** O **Intimidate**
+é o único que acumula: baixa o Atk um stage por cada mon que entra, e numa
+run de um mon nunca se troca, logo os stages somam-se até ao fim daquele
+treinador. Em Gen 3 o stage −N multiplica por `2/(2+N)`, portanto ao sexto o
+Atk está a 1/4.
+
+Por isso não cabe numa célula, que é uma troca isolada a stats cheios. Vive
+na distribuição ao lado do `State` e é marginalizado no fim, para o
+`stall.py` continuar a ver `State → probabilidade`.
+
+**A probabilidade salva-te, não a mecânica.** Com 1/73 por mon:
+
+| fila | E[intimidates] | P(≥1) | P(≥3) | Atk esperado |
+|---|---|---|---|---|
+| treinador de 6 | 0,08 | 0,079 | 0,00000 | ×0,973 |
+| erika (24) | 0,33 | 0,282 | 0,0042 | ×0,899 |
+| elite-4 (30) | 0,41 | 0,339 | 0,0079 | **×0,876** |
+
+Três seguidos são 2,6×10⁻⁶ — não acontece. Mas **um só numa fila de 6 são
+7,9%**, e corta 33% do dano físico para o resto do embate.
+
+### A poda, e o limiar que saiu de uma curva
+
+O Intimidate multiplica o espaço de estados por 7 **e** impede o HP de
+colapsar na grelha, porque o dano passa a diferir por ramo. Numa fila de 30
+eram **56 s**, contra 0,05 s sem ele — 1122×.
+
+A massa podada conta como não-sobrevivência, logo o resultado é um **limite
+inferior**. O limiar saiu da curva medida, não de um palpite — os dados
+guardam-se a 4 casas, logo a resolução é 1e-4:
+
+```
+1e-9   13,0 s   erro +1,4e-8
+1e-7    6,8 s   erro −6,0e-6     <- escolhido: 1/16 da resolução
+1e-6    5,0 s   erro −5,3e-5     <- já pode virar o último dígito
+1e-4    1,4 s   erro −7,7e-3
+```
+
+**A poda mexe sempre, não só com Intimidate** — eu tinha escrito que sem ele
+não havia ramos para podar e é falso: uma fila de 6 sem habilidade nenhuma
+desce 0,994102680 → 0,994102301. Há sempre ramos finos; o que importa é a
+ordem de grandeza, e essa fica três abaixo do representável.
 
 ---
 

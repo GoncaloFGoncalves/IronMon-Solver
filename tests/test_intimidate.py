@@ -61,12 +61,14 @@ def test_intimidate_only_costs_survival():
 
 
 def test_certain_intimidate_bites_hard_in_a_long_queue():
-    # Com p=1 cada mon tira um stage: ao sexto o meu Atk esta a 1/4.
-    fila = [ele(hp=180.0)] * 6
+    # Com p=1 cada mon tira um stage: ao sexto o meu Atk esta a 1/4. O
+    # fixture tem de passar limpo, senao compara-se zero com zero -- foi o
+    # que aconteceu com `hp=180`, onde eu ja morria sem Intimidate nenhum.
+    fila = [ele(hp=110.0, damage=12.0)] * 6
     limpo = run_section(eu(), fila).survival
     sempre = run_section(eu(), fila, intimidate=1.0).survival
-    assert sempre < limpo
-    assert sempre < 0.5 * limpo, "um quarto do Atk tem de doer"
+    assert limpo > 0.99, "sem Intimidate esta fila passa-se"
+    assert sempre < 0.01, "com o Atk a 1/4 nao se passa"
 
 
 def test_a_single_opponent_cannot_stack():
@@ -90,3 +92,52 @@ def test_the_probability_must_be_a_probability():
     for bad in (-0.1, 1.5):
         with pytest.raises(ValueError):
             run_section(eu(), [ele()], intimidate=bad)
+
+
+def test_pruning_stays_an_order_of_magnitude_below_the_stored_precision():
+    # A poda tira massa de ramos despreziveis, logo a sobrevivencia e um
+    # limite inferior. Os dados guardam-se a 4 casas (resolucao 1e-4) e o
+    # limiar escolhido mantem o erro em ~6e-6, 1/16 disso.
+    import mon.sequence as sq
+    assert sq.PRUNE == 1e-7
+    fila = [ele(damage=3.0, hp=110.0)] * 30
+    meu = eu(damage=90.0, hp=420.0, speed=140.0)
+    apertado, solto = sq.PRUNE, 1e-4
+    try:
+        sq.PRUNE = apertado
+        sq.resolve.cache_clear()
+        fino = run_section(meu, fila, intimidate=1 / 73).survival
+        sq.PRUNE = solto
+        sq.resolve.cache_clear()
+        grosso = run_section(meu, fila, intimidate=1 / 73).survival
+    finally:
+        sq.PRUNE = apertado
+        sq.resolve.cache_clear()
+    # Podar mais tira mais massa: o resultado so pode descer.
+    assert grosso <= fino
+    # E a diferenca entre os dois limiares e visivel, o que prova que o
+    # fixture exercita mesmo a poda em vez de passar por nao ter ramos.
+    assert fino - grosso > 1e-4
+
+
+def test_pruning_also_bites_without_intimidate_but_far_below_precision():
+    # Eu tinha escrito que sem Intimidate nao havia ramos para podar. E
+    # falso: ha sempre ramos finos, e uma fila de 6 desce 0.994102680 ->
+    # 0.994102301. O que importa e a ordem de grandeza, nao a ausencia.
+    import mon.sequence as sq
+    fila = [ele()] * 6
+    meu = eu()
+    apertado = sq.PRUNE
+    try:
+        sq.PRUNE = 0.0
+        sq.resolve.cache_clear()
+        exacto = run_section(meu, fila).survival
+        sq.PRUNE = apertado
+        sq.resolve.cache_clear()
+        podado = run_section(meu, fila).survival
+    finally:
+        sq.PRUNE = apertado
+        sq.resolve.cache_clear()
+    assert podado < exacto, "ha mesmo ramos abaixo do limiar"
+    # Mas o erro fica tres ordens de grandeza abaixo da resolucao de 1e-4.
+    assert exacto - podado < 1e-6

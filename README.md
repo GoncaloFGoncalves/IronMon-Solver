@@ -123,6 +123,8 @@ Dentro do `mon/`:
   matchups.py    o ranking por defensor
   gauntlet.py    a sala inteira antes do lider
   stall.py       a parede do Shedinja: resolve-se a PP, e o slot dela decide
+  foe.py         as habilidades do adversário que mexem no meu dano
+  stages.py      stat stages: só o Atk, e só por causa do Intimidate
   run.py         a camada 0, retomável
   viewer.py      constrói docs/index.html
 ```

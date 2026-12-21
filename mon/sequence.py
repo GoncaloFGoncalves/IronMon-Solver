@@ -22,6 +22,21 @@ from functools import lru_cache
 from mon.stages import MAX_STAGE, at_stage
 
 BUCKETS = 20          # grelha de HP: 5% do maximo
+# Ramos abaixo disto saem da distribuicao. Sem poda o Intimidate multiplica o
+# espaco de estados por 7 **e** impede o HP de colapsar na grelha, porque o
+# meu dano passa a diferir por ramo: numa fila de 30 eram 56 s.
+#
+# A massa que se perde conta como nao-sobrevivencia, logo o resultado e um
+# limite inferior -- conservador. **Mexe sempre, nao so com Intimidate**: uma
+# fila de 6 sem habilidade nenhuma desce 0.994102680 -> 0.994102301, porque
+# ha sempre ramos finos. O limiar sai da curva medida, nao de um palpite; os
+# dados guardam-se a 4 casas, logo a resolucao e 1e-4:
+#
+#   1e-9   13.0 s   erro +1.4e-8
+#   1e-7    6.8 s   erro -6.0e-6   <- 1/16 da resolucao
+#   1e-6    5.0 s   erro -5.3e-5   <- ja pode virar o ultimo digito
+#   1e-4    1.4 s   erro -7.7e-3
+PRUNE = 1e-7
 ROLLS = range(85, 101)
 MAX_TURNS = 50        # uma troca que nao resolve ate aqui esta perdida
 
@@ -198,7 +213,8 @@ def run_section(me: Fighter, opponents, state: State = None,
                 for novo, p in out.states.items():
                     chave = (novo, novos)
                     seguinte[chave] = seguinte.get(chave, 0.0) + prob * peso * p
-        dist = seguinte
+        dist = {chave: prob for chave, prob in seguinte.items()
+                if prob >= PRUNE}
         if not dist:
             break
     marginal: dict = {}
