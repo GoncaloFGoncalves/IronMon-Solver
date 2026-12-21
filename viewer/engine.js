@@ -139,6 +139,42 @@ export function meanHit(baseDamage) {
   return total / ROLLS.length;
 }
 
+/* ---- stat stages: so o Atk, e so por causa do Intimidate ---- */
+
+const MAX_STAGE = 6;
+/* 2/(2+N), com N de 0 a 6. */
+const ATTACK_STAGE = Array.from({ length: MAX_STAGE + 1 }, (_, n) => 2 / (2 + n));
+const INTIMIDATE_CHANCE = 1 / 73;
+const queueCache = new Map();
+
+function chooseN(n, k) {
+  if (k < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+  return r;
+}
+
+/* Multiplicador esperado no meu Atk numa fila de `mons`. O Intimidate
+   dispara quando o mon entra, logo ao lutar o k-esimo ja levei
+   Binomial(k, p) stages; a celula e uma luta generica, portanto medeia-se
+   sobre k = 1..mons. Ver mon/stages.py. */
+export function queueMultiplier(mons, chance) {
+  const p = chance == null ? INTIMIDATE_CHANCE : chance;
+  if (mons < 1 || !p) return 1;
+  const key = mons + "|" + p;
+  if (queueCache.has(key)) return queueCache.get(key);
+  let total = 0;
+  for (let k = 1; k <= mons; k++) {
+    for (let j = 0; j <= k; j++) {
+      total += chooseN(k, j) * Math.pow(p, j) * Math.pow(1 - p, k - j)
+        * ATTACK_STAGE[Math.min(j, MAX_STAGE)];
+    }
+  }
+  const out = total / mons;
+  queueCache.set(key, out);
+  return out;
+}
+
 /* ---- as habilidades DELE, do lado do que eu lhe faco ---- */
 
 /* Randomizadas e uniformes sobre as 73 nao banidas, logo 1/73 cada. So seis
@@ -275,12 +311,13 @@ export function incomingProfile(attacker, pool, threatMoves, physicalTypes) {
    e custa 194x10422: recalcula-lo por chamada punha o painel a 1.9 s, com
    seis chamadas a fazer a mesma conta. */
 export function scoreMoveset(attacker, moves, pool, physicalTypes, threatMoves,
-                             profile) {
+                             profile, mons) {
   const n = pool.rows.length;
   if (!moves.length || !n) return { win: 0, hpLeft: 0, risk: 0 };
   const threat = threatMoves && threatMoves.length ? threatMoves : moves;
   const { share, safe, cap } = profile
     || incomingProfile(attacker, pool, threat, physicalTypes);
+  const discount = queueMultiplier(mons == null ? 7 : mons);
 
   let totalWin = 0;
   let totalHp = 0;
@@ -292,12 +329,15 @@ export function scoreMoveset(attacker, moves, pool, physicalTypes, threatMoves,
     let bestHp = 0;
     for (const move of moves) {
       const physical = physicalTypes.has(move.type);
-      const damage = damageBeforeRoll(
+      let damage = damageBeforeRoll(
         attacker.level, move.power,
         physical ? attacker.attack : attacker.specialAttack,
         physical ? them.defense : them.specialDefense,
         attacker.types.includes(move.type),
         pool.effectiveness(move.type, them.types));
+      // O Intimidate baixa o Atk, logo so corta o fisico: uma build
+      // especial ignora-o.
+      if (physical && discount < 1) damage = Math.floor(damage * discount);
       // 4b: a troca resolve-se duas vezes -- ele tirou um move que me mata,
       // ou nao tirou -- e pesa-se pela quota letal.
       const [winA, hpA] = trade(damage, attacker.hp, cap, them.hp, first);
@@ -377,11 +417,12 @@ export function breakpointOf(rungs) {
 /* Os `limit` defensores onde este atacante se sai pior. O vector por
    defensor ja existe dentro do score; so se perde na media. */
 export function worstMatchups(attacker, moves, pool, physicalTypes, threatMoves,
-                              limit, profile) {
+                              limit, profile, mons) {
   const n = pool.rows.length;
   const threat = threatMoves && threatMoves.length ? threatMoves : moves;
   const { share, safe, cap } = profile
     || incomingProfile(attacker, pool, threat, physicalTypes);
+  const discount = queueMultiplier(mons == null ? 7 : mons);
   const out = [];
   for (let i = 0; i < n; i++) {
     const them = pool.rows[i];
@@ -391,12 +432,15 @@ export function worstMatchups(attacker, moves, pool, physicalTypes, threatMoves,
     let dealt = 0;
     for (const move of moves) {
       const physical = physicalTypes.has(move.type);
-      const damage = damageBeforeRoll(
+      let damage = damageBeforeRoll(
         attacker.level, move.power,
         physical ? attacker.attack : attacker.specialAttack,
         physical ? them.defense : them.specialDefense,
         attacker.types.includes(move.type),
         pool.effectiveness(move.type, them.types));
+      // O Intimidate baixa o Atk, logo so corta o fisico: uma build
+      // especial ignora-o.
+      if (physical && discount < 1) damage = Math.floor(damage * discount);
       if (damage > dealt) dealt = damage;
       const [winA, hpA] = trade(damage, attacker.hp, cap, them.hp, first);
       const [winB, hpB] = trade(damage, attacker.hp, safe[i], them.hp, first);

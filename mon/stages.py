@@ -15,6 +15,8 @@ vez de valer um palpite.
 """
 
 from dataclasses import replace
+from functools import lru_cache
+from math import comb
 
 MAX_STAGE = 6
 
@@ -34,3 +36,33 @@ def at_stage(fighter, stages: int):
         return fighter
     return replace(fighter,
                    damage=fighter.damage * ATTACK_STAGE[min(stages, MAX_STAGE)])
+
+
+# Habilidades nao banidas: 1/73 de cada adversario ter o Intimidate.
+INTIMIDATE_CHANCE = 1 / 73
+
+
+@lru_cache(maxsize=None)
+def queue_multiplier(mons: int, chance: float = INTIMIDATE_CHANCE) -> float:
+    """Multiplicador esperado no meu Atk, numa fila de `mons` adversarios.
+
+    O Intimidate dispara quando o mon **entra**, logo ao lutar o k-esimo da
+    fila ja levei `Binomial(k, chance)` stages. Uma celula da tabela e uma
+    luta **generica** da fila -- nao a primeira nem a ultima -- portanto
+    medeia-se sobre `k = 1..mons`.
+
+    Isto e a aproximacao que a tabela permite. A conta exacta por posicao
+    esta no `sequence.py`, que segue os stages na distribuicao; aqui so cabe
+    a media, porque a celula nao sabe em que posicao esta.
+
+    Vai de 0.982 numa fila de 7 (Pewter) a 0.934 numa de 30 (Elite 4).
+    """
+    if mons < 1:
+        raise ValueError("uma fila tem pelo menos 1 mon, veio %r" % mons)
+    if not chance:
+        return 1.0
+    total = 0.0
+    for k in range(1, mons + 1):
+        total += sum(comb(k, j) * chance ** j * (1 - chance) ** (k - j)
+                     * ATTACK_STAGE[min(j, MAX_STAGE)] for j in range(k + 1))
+    return total / mons

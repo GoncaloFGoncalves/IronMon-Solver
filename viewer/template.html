@@ -776,12 +776,16 @@ function renderMoveset() {
   // checkpoint. Recalcula-lo em cada chamada punha o painel a 1.9 s; sem
   // cache, trocar um slot custava 358 ms em vez de 20.
   const profile = profileFor(attacker, pool);
-  const full = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile);
+  // MONS[cp] e a fila sem cura daquele checkpoint: e dela que sai o
+  // desconto do Intimidate esperado (7 no Brock, 30 no Elite 4).
+  const full = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile,
+                            MONS[state.cp]);
 
   for (const move of chosen) {
     const without = chosen.filter(m => m !== move);
     const other = without.length
-      ? scoreMoveset(attacker, without, pool, PHYSICAL, MOVES, profile)
+      ? scoreMoveset(attacker, without, pool, PHYSICAL, MOVES, profile,
+                     MONS[state.cp])
       : { win: 0, hpLeft: 0 };
     const drop = full.win - other.win;
     const tr = document.createElement("tr");
@@ -812,7 +816,7 @@ function renderWorst(attacker, chosen, pool, profile) {
   body.innerHTML = "";
   if (!chosen.length) return;
   const rows = worstMatchups(attacker, chosen, pool, PHYSICAL, MOVES, 15,
-                             profile);
+                             profile, MONS[state.cp]);
   for (const r of rows) {
     const sp = DATA.species[Math.floor(r.index / P)];
     const prof = DATA.profiles[r.index % P];
@@ -982,7 +986,8 @@ function renderCustom() {
     const attacker = customAttacker(cp);
     const pool = customPool(cp);
     const profile = customProfileFor(cp, attacker, pool);
-    const r = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile);
+    const r = scoreMoveset(attacker, chosen, pool, PHYSICAL, MOVES, profile,
+                           MONS[cp]);
 
     const tr = document.createElement("tr");
     const name = cell(CPS[cp].name);

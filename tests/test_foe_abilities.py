@@ -72,8 +72,13 @@ def _wins(me, chosen, pool, moves):
     return blend(me, chosen, pool, threat_moves=moves)[0]
 
 
-def _raw_trade(me, move, pool, moves):
-    """A troca sem o factor das habilidades dele, para comparar."""
+def _raw_trade(me, move, pool, moves, mons=7):
+    """A troca sem o factor das habilidades dele, para comparar.
+
+    Aplica o desconto do Intimidate, que o `blend` tambem aplica: sem isso o
+    teste comparava um move fisico descontado com um nao descontado e
+    atribuia a diferenca a anulacao.
+    """
     import numpy as np
     from mon.incoming import incoming_profile, lethal_cap
     from mon.vector import defender_curves, ko_table, trade
@@ -82,7 +87,11 @@ def _raw_trade(me, move, pool, moves):
     letal = np.full(len(pool.hp), float(lethal_cap(me.hp)))
     first = np.where(me.speed > pool.speed, 1.0,
                      np.where(me.speed < pool.speed, 0.0, 0.5))
+    from mon.moves import PHYSICAL_TYPES
+    from mon.stages import queue_multiplier
     damage = pool.damage_matrix(me, [move])[0]
+    if move.type in PHYSICAL_TYPES:
+        damage = (damage * queue_multiplier(mons)).astype(np.int64)
     out = np.zeros(len(pool.hp))
     for incoming, weight in ((letal, share), (safe, 1.0 - share)):
         curves = defender_curves(me.hp, incoming, table)

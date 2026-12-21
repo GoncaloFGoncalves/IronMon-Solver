@@ -20,6 +20,8 @@ import numpy as np
 from mon.abilities import contested_swing
 from mon.battle import Combatant
 from mon.foe import halve_chance, nullify_chance
+from mon.moves import PHYSICAL_TYPES
+from mon.stages import queue_multiplier
 from mon.incoming import incoming_profile, lethal_cap
 from mon.orderstat import expected_best
 from mon.pool import DefenderPool
@@ -52,6 +54,10 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     Na camada 0 os dois coincidem, mas numa consulta de moveset concreto eu
     passo 4 moves e ele continua a sortear dos 194 -- daqui o parametro.
 
+    `mons` e o tamanho da fila sem cura do checkpoint, e entra duas vezes:
+    desconta o Atk pelo Intimidate esperado dos adversarios (`stages.py`) e
+    desconta habilidades minhas que dependem de status.
+
     `ability` e `mons` sao o eixo das habilidades: o swing mede-se nos
     defensores **disputados** e e composto na celula pesado pela fracção
     deles, porque a celula e a media sobre o pool todo (ver
@@ -67,7 +73,7 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
     # tirou um move que me mata de um, ou nao tirou. Um escalar unico entre os
     # dois seria lido pelo motor como "tres golpes para me matar", e nunca sao.
     wins, hps, damage, safe, share = blend(attacker, moves, pool, table,
-                                           threat_moves)
+                                           threat_moves, mons)
     if upsides:
         wins = _with_upside(wins, attacker, moves, pool, safe, upsides)
 
@@ -80,7 +86,7 @@ def score_variant(attacker: Variant, moves, pool: DefenderPool,
 
 
 def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
-          threat_moves=None):
+          threat_moves=None, mons: int = 7):
     """`(wins, hps, damage, safe, share)` -- os tres primeiros em
     (move, defensor), ja pesados pelos dois cenarios de 4b e pelas
     habilidades do adversario (`mon/foe.py`).
@@ -96,6 +102,15 @@ def blend(attacker: Variant, moves, pool: DefenderPool, table=None,
     first = np.where(attacker.speed > pool.speed, 1.0,
                      np.where(attacker.speed < pool.speed, 0.0, 0.5))
     damage = pool.damage_matrix(attacker, moves)
+    # O Intimidate baixa o **Atk**, logo so corta os moves fisicos: uma build
+    # especial ignora-o. Em Gen 3 a divisao e por tipo (`moves.PHYSICAL_TYPES`).
+    # O factor e o esperado sobre as posicoes da fila (`stages.py`).
+    discount = queue_multiplier(mons)
+    if discount < 1.0:
+        damage = damage.copy()
+        for index, move in enumerate(moves):
+            if move.type in PHYSICAL_TYPES:
+                damage[index] = (damage[index] * discount).astype(np.int64)
 
     wins = np.zeros(damage.shape, dtype=np.float64)
     hps = np.zeros(damage.shape, dtype=np.float64)

@@ -815,15 +815,37 @@ Ficam de fora de propósito: **Wonder Guard** (só Shedinja, §3.6h), **Sturdy**
 (só moves de OHKO, que não estão no pool) e **Marvel Scale** (precisa de
 status no próprio, que o modelo não acompanha).
 
-**No motor de estados — `mon/stages.py` + `sequence.py`.** O **Intimidate**
-é o único que acumula: baixa o Atk um stage por cada mon que entra, e numa
-run de um mon nunca se troca, logo os stages somam-se até ao fim daquele
-treinador. Em Gen 3 o stage −N multiplica por `2/(2+N)`, portanto ao sexto o
-Atk está a 1/4.
+**O Intimidate está nos dois.** É o único que acumula: baixa o Atk um stage
+por cada mon que entra, e numa run de um mon nunca se troca, logo os stages
+somam-se até ao fim daquele treinador. Em Gen 3 o stage −N multiplica por
+`2/(2+N)`, portanto ao sexto o Atk está a 1/4.
 
-Por isso não cabe numa célula, que é uma troca isolada a stats cheios. Vive
-na distribuição ao lado do `State` e é marginalizado no fim, para o
-`stall.py` continuar a ver `State → probabilidade`.
+*No motor de estados* (`sequence.py`) a conta é exacta: os stages viajam na
+distribuição ao lado do `State` e são marginalizados no fim.
+
+*Na tabela* entra como **escalar por checkpoint**. Uma célula é uma luta
+genérica da fila — não sabe em que posição está — portanto o que cabe é a
+média sobre as posições: ao lutar o k-ésimo já levei `Binomial(k, 1/73)`
+stages, e medeia-se sobre `k = 1..N`.
+
+| checkpoint | mons | multiplicador no Atk |
+|---|---|---|
+| brock | 7 | 0,9820 |
+| erika | 24 | 0,9458 |
+| elite-4 | 30 | **0,9337** |
+
+**E só corta moves físicos** — o Intimidate baixa o Atk, não o SpA. É isso
+que torna o eixo útil em vez de um factor global: distingue uma build física
+de uma especial.
+
+| | físico | especial |
+|---|---|---|
+| brock | −0,0001 | −0,0000 |
+| elite-4 | **−0,0058** | −0,0022 |
+
+O especial ainda perde alguma coisa porque a estatística de ordem pode
+escolher um move físico de entre os que o mon conhece, mesmo com SpA alto.
+A diferença entre os dois é 2,6× no Elite 4.
 
 **A probabilidade salva-te, não a mecânica.** Com 1/73 por mon:
 
