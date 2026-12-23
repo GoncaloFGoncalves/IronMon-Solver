@@ -51,18 +51,25 @@ def pending(todas, out_dir) -> list[Partition]:
     return [part for part in todas if not part.path(out_dir).exists()]
 
 
-def run(todas, compute, out_dir, keep_going: bool = False) -> list[Partition]:
+def run(todas, compute, out_dir, keep_going: bool = False,
+        on_start=None) -> list[Partition]:
     """Corre as que faltam. Devolve as que falharam.
 
     `compute` recebe uma `Partition` e devolve o que vai para JSON. Escreve-se
     para um ficheiro temporario e so depois se move: uma interrupcao a meio da
     escrita deixa a particao por fazer, nunca um resultado truncado que a
     corrida seguinte confundiria com trabalho feito.
+
+    `on_start(part, feitas)` e chamado antes de cada particao e pode devolver
+    um `on_cell(n)` para o `compute` ir reportando por dentro -- e assim que
+    o ecra sabe onde vai **dentro** de uma particao de 14 minutos.
     """
     failed = []
-    for part in pending(todas, out_dir):
+    restantes = pending(todas, out_dir)
+    for feitas, part in enumerate(restantes):
+        on_cell = on_start(part, feitas) if on_start else None
         try:
-            result = compute(part)
+            result = compute(part, on_cell) if on_cell else compute(part)
         except KeyboardInterrupt:
             raise
         except Exception:

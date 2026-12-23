@@ -16,6 +16,7 @@ from mon.ivs import BANDS
 from mon.levels import expected_levels, opponent_levels
 from mon.learnset import moves_known_at
 from mon.pool import DefenderPool
+from mon.progress import Screen, fmt_duration
 from mon.score import score_variant
 from mon.tms import COMPATIBILITY, tms_available_at
 from mon.gauntlet import checkpoint_mons
@@ -114,19 +115,46 @@ def main(argv=None) -> int:
     falta = len(pending(todas, args.out))
     print("%d particoes por fazer. Ctrl+C para parar; retoma-se daqui." % falta)
     started = time.perf_counter()
+    screen = Screen(total=falta)
+
+    def on_start(part, feitas):
+        checkpoint, ability = part.key
+        fim = min(part.index + SPECIES_PER_BLOCK, 386)
+        screen.partition(
+            "%s / %s" % (checkpoint, ability), feitas, cells_in(part),
+            note="espécies %d-%d · nível %d vs %d"
+                 % (part.index + 1, fim,
+                    expected_levels()[SPLITS.index(checkpoint)],
+                    opponent_levels()[SPLITS.index(checkpoint)]))
+        return screen.cell
+
     try:
-        run(todas, _compute, args.out)
+        run(todas, _compute, args.out, on_start=on_start)
     except KeyboardInterrupt:
         feitas = falta - len(pending(todas, args.out))
-        print("\nparado. %d particoes escritas em %.0f s. Corre outra vez "
-              "para continuar." % (feitas, time.perf_counter() - started))
+        screen.finish("\nparado. %d particoes escritas em %s. Corre outra vez "
+                      "para continuar."
+                      % (feitas, fmt_duration(time.perf_counter() - started)))
         return 130
-    print("acabou em %.0f s." % (time.perf_counter() - started))
+    screen.finish("acabou em %s." % fmt_duration(time.perf_counter() - started))
     return 0
 
 
-def _compute(part: Partition) -> dict:
-    """Uma particao: um bloco de especies contra o pool, num checkpoint."""
+def cells_in(part: Partition) -> int:
+    """Quantas celulas tem esta particao -- o denominador da barra de dentro."""
+    from mon.dex import GEN_3
+    from mon.skew import profiles
+    especies = len(range(part.index,
+                         min(part.index + SPECIES_PER_BLOCK, len(GEN_3))))
+    return especies * len(BANDS) * len(profiles(600))
+
+
+def _compute(part: Partition, on_cell=None) -> dict:
+    """Uma particao: um bloco de especies contra o pool, num checkpoint.
+
+    `on_cell(n)` recebe quantas celulas ja estao feitas. Uma particao leva ~14
+    min, logo sem isto o ecra ficava parado um quarto de hora de cada vez.
+    """
     from mon.veekun import load_moves, load_schedules, load_species, load_upside
     species = load_species()
     moves = [move for move in load_moves() if move.kind == "power" and move.power]
@@ -159,6 +187,8 @@ def _compute(part: Partition) -> dict:
                 cell = score_variant(attacker, moves, pool, known=known,
                                      ability=wanted, mons=mons,
                                      upsides=upsides, table=table)
+                if on_cell is not None:
+                    on_cell(len(rows) + 1)
                 rows.append({"species": one.number, "band": band,
                              "profile": list(attacker.profile),
                              "win": round(cell.win, 4),
